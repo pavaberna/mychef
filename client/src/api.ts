@@ -1,4 +1,9 @@
-import type { CatalogIngredient, NewRecipeInput, Recipe } from "./types";
+import type {
+  CatalogIngredient,
+  MealPlanEntry,
+  NewRecipeInput,
+  Recipe,
+} from "./types";
 
 export async function fetchRecipes(): Promise<Recipe[]> {
   const response = await fetch("/api/recipes");
@@ -44,4 +49,34 @@ export async function fetchIngredients(): Promise<CatalogIngredient[]> {
   }
 
   return (await response.json()) as CatalogIngredient[];
+}
+
+export async function fetchMealPlan(): Promise<MealPlanEntry[]> {
+  const response = await fetch("/api/meal-plan");
+
+  if (!response.ok) {
+    throw new Error(`A menü lekérése nem sikerült (${response.status}).`);
+  }
+
+  return (await response.json()) as MealPlanEntry[];
+}
+
+export async function addToMealPlan(recipeId: number): Promise<void> {
+  const response = await fetch(`/api/meal-plan/${recipeId}`, {
+    method: "POST",
+  });
+
+  if (!response.ok) {
+    throw new Error(`A menübe tétel nem sikerült (${response.status}).`);
+  }
+}
+
+export async function removeFromMealPlan(recipeId: number): Promise<void> {
+  const response = await fetch(`/api/meal-plan/${recipeId}`, {
+    method: "DELETE",
+  });
+
+  if (!response.ok) {
+    throw new Error(`A menüből törlés nem sikerült (${response.status}).`);
+  }
 }

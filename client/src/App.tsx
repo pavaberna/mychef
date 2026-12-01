@@ -1,28 +1,41 @@
 import { useEffect, useState } from "react";
-import { fetchRecipes } from "./api";
+import {
+  addToMealPlan,
+  fetchMealPlan,
+  fetchRecipes,
+  removeFromMealPlan,
+} from "./api";
 import { RecipeCard } from "./RecipeCard";
 import { RecipeForm } from "./RecipeForm";
-import type { Recipe } from "./types";
+import type { MealPlanEntry, Recipe } from "./types";
 
 function App() {
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [showForm, setShowForm] = useState(false);
-  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [mealPlan, setMealPlan] = useState<MealPlanEntry[]>([]);
 
   function loadRecipes() {
     fetchRecipes().then(setRecipes);
   }
 
+  function loadMealPlan() {
+    fetchMealPlan().then(setMealPlan);
+  }
+
   useEffect(() => {
     loadRecipes();
+    loadMealPlan();
   }, []);
 
-  function toggleRecipe(id: number) {
+  const selectedIds = mealPlan.map((entry) => entry.recipe_id);
+
+  async function toggleRecipe(id: number) {
     if (selectedIds.includes(id)) {
-      setSelectedIds(selectedIds.filter((selectedId) => selectedId !== id));
+      await removeFromMealPlan(id);
     } else {
-      setSelectedIds([...selectedIds, id]);
+      await addToMealPlan(id);
     }
+    loadMealPlan();
   }
 
   const selectedRecipes = recipes.filter((recipe) =>

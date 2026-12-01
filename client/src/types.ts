@@ -30,3 +30,8 @@ export type CatalogIngredient = {
   name: string;
   category: string | null;
 };
+
+export type MealPlanEntry = {
+  recipe_id: number;
+  plan_date: string | null;
+};

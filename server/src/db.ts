@@ -11,3 +11,4 @@ export const pool = new Pool({
 });
 
 types.setTypeParser(1700, (value) => parseFloat(value));
+types.setTypeParser(1082, (value) => value);

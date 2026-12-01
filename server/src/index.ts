@@ -4,6 +4,7 @@ import express from "express";
 import { pool, port } from "./db";
 import { createRecipe, getAllIngredients, getAllRecipes } from "./recipes";
 import multer from "multer";
+import { addToMealPlan, getMealPlan, removeFromMealPlan } from "./mealPlan";
 
 const app = express();
 app.use(express.json());
@@ -75,6 +76,35 @@ app.get("/api/ingredients", async (_req, res) => {
   } catch (error) {
     console.error("Hozzávalók lekérése sikertelen:", error);
     res.status(500).json({ error: "Nem sikerült lekérni a hozzávalókat" });
+  }
+});
+
+app.get("/api/meal-plan", async (_req, res) => {
+  try {
+    res.json(await getMealPlan());
+  } catch (error) {
+    console.error("Menü lekérése sikertelen:", error);
+    res.status(500).json({ error: "Nem sikerült lekérni a menüt" });
+  }
+});
+
+app.post("/api/meal-plan/:recipeId", async (req, res) => {
+  try {
+    await addToMealPlan(Number(req.params.recipeId));
+    res.status(204).send();
+  } catch (error) {
+    console.error("Menübe tétel sikertelen:", error);
+    res.status(500).json({ error: "Nem sikerült hozzáadni a menühöz" });
+  }
+});
+
+app.delete("/api/meal-plan/:recipeId", async (req, res) => {
+  try {
+    await removeFromMealPlan(Number(req.params.recipeId));
+    res.status(204).send();
+  } catch (error) {
+    console.error("Menüből törlés sikertelen:", error);
+    res.status(500).json({ error: "Nem sikerült törölni a menüből" });
   }
 });
 

@@ -23,10 +23,6 @@ CREATE TABLE recipe_ingredients (
 
 CREATE TABLE meal_plan (
     id        SERIAL PRIMARY KEY,
-    plan_date DATE NOT NULL,
-    meal      TEXT NOT NULL DEFAULT 'ebéd'
-              CHECK (meal IN ('reggeli', 'ebéd', 'vacsora')),
-    recipe_id INTEGER NOT NULL REFERENCES recipes(id) ON DELETE CASCADE
+    recipe_id INTEGER NOT NULL UNIQUE REFERENCES recipes(id) ON DELETE CASCADE,
+    plan_date DATE
 );
-
-CREATE INDEX idx_meal_plan_date ON meal_plan(plan_date);
