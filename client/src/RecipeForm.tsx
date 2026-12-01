@@ -1,4 +1,7 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type SubmitEvent } from "react";
+import { createRecipe, fetchIngredients } from "./api";
+import type { CatalogIngredient } from "./types";
+import { X } from "lucide-react";
 
 const UNITS = [
   "g",
@@ -25,8 +28,15 @@ type Props = {
 
 export function RecipeForm({ onSaved, onCancel }: Props) {
   const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
   const [rows, setRows] = useState<Row[]>([emptyRow(), emptyRow(), emptyRow()]);
   const [error, setError] = useState<string | null>(null);
+  const [catalog, setCatalog] = useState<CatalogIngredient[]>([]);
+  const [image, setImage] = useState<File | null>(null);
+
+  useEffect(() => {
+    fetchIngredients().then(setCatalog);
+  }, []);
 
   function updateRow(index: number, field: keyof Row, value: string) {
     setRows(
@@ -42,29 +52,27 @@ export function RecipeForm({ onSaved, onCancel }: Props) {
     setRows(rows.filter((_, i) => i !== index));
   }
 
-  async function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: SubmitEvent) {
     e.preventDefault();
     setError(null);
 
-    const res = await fetch("/api/recipes", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name,
-        ingredients: rows.map((row) => ({
-          name: row.name,
-          quantity: row.quantity === "" ? null : Number(row.quantity),
-          unit: row.unit || null,
-        })),
-      }),
-    });
-
-    if (!res.ok) {
-      const data = await res.json();
-      setError(data.error);
-      return;
+    try {
+      await createRecipe(
+        {
+          name,
+          description,
+          ingredients: rows.map((row) => ({
+            name: row.name,
+            quantity: row.quantity === "" ? null : Number(row.quantity),
+            unit: row.unit || null,
+          })),
+        },
+        image,
+      );
+      onSaved();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Ismeretlen hiba");
     }
-    onSaved();
   }
 
   return (
@@ -82,6 +90,16 @@ export function RecipeForm({ onSaved, onCancel }: Props) {
         className="w-full rounded-lg border border-stone-300 px-3 py-2"
       />
 
+      <label className="block">
+        <span className="text-sm text-stone-600">Kép (opcionális)</span>
+        <input
+          type="file"
+          accept="image/*"
+          onChange={(e) => setImage(e.target.files?.[0] ?? null)}
+          className="mt-1 block w-full text-sm"
+        />
+      </label>
+
       <div className="space-y-2">
         <h3 className="font-medium text-stone-700">Hozzávalók</h3>
 
@@ -92,6 +110,7 @@ export function RecipeForm({ onSaved, onCancel }: Props) {
               onChange={(e) => updateRow(index, "name", e.target.value)}
               placeholder="Megnevezés"
               className="flex-1 rounded-lg border border-stone-300 px-3 py-2"
+              list="ingredient-options"
             />
             <input
               type="number"
@@ -120,10 +139,16 @@ export function RecipeForm({ onSaved, onCancel }: Props) {
               disabled={rows.length === 1}
               className="px-2 text-stone-400 hover:text-red-600 disabled:opacity-30"
             >
-              ✕
+              <X className="h-5 w-5" />
             </button>
           </div>
         ))}
+
+        <datalist id="ingredient-options">
+          {catalog.map((item) => (
+            <option key={item.id} value={item.name} />
+          ))}
+        </datalist>
 
         <button
           type="button"
@@ -133,6 +158,18 @@ export function RecipeForm({ onSaved, onCancel }: Props) {
           + Új sor
         </button>
       </div>
+
+      <label className="block">
+        <span className="text-sm text-stone-600">
+          Leírás, megjegyzés (opcionális)
+        </span>
+        <textarea
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          rows={4}
+          className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2"
+        />
+      </label>
 
       {error && <p className="text-red-600">{error}</p>}
 

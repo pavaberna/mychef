@@ -1,6 +1,7 @@
 CREATE TABLE recipes (
     id         SERIAL PRIMARY KEY,
     name       TEXT NOT NULL,
+    description TEXT,
     image_path TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );

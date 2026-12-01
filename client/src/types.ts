@@ -1,4 +1,4 @@
-export type Ingredient = {
+export type RecipeIngredient = {
   id: number;
   name: string;
   category: string | null;
@@ -9,7 +9,24 @@ export type Ingredient = {
 export type Recipe = {
   id: number;
   name: string;
+  description: string | null;
   image_path: string | null;
   created_at: string;
-  ingredients: Ingredient[];
+  ingredients: RecipeIngredient[];
+};
+
+export type NewRecipeInput = {
+  name: string;
+  description: string;
+  ingredients: {
+    name: string;
+    quantity: number | null;
+    unit: string | null;
+  }[];
+};
+
+export type CatalogIngredient = {
+  id: number;
+  name: string;
+  category: string | null;
 };

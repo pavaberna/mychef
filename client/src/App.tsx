@@ -1,24 +1,37 @@
 import { useEffect, useState } from "react";
+import { fetchRecipes } from "./api";
+import { RecipeCard } from "./RecipeCard";
 import { RecipeForm } from "./RecipeForm";
 import type { Recipe } from "./types";
 
 function App() {
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [showForm, setShowForm] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
 
   function loadRecipes() {
-    fetch("/api/recipes")
-      .then((res) => res.json())
-      .then(setRecipes);
+    fetchRecipes().then(setRecipes);
   }
 
   useEffect(() => {
     loadRecipes();
   }, []);
 
+  function toggleRecipe(id: number) {
+    if (selectedIds.includes(id)) {
+      setSelectedIds(selectedIds.filter((selectedId) => selectedId !== id));
+    } else {
+      setSelectedIds([...selectedIds, id]);
+    }
+  }
+
+  const selectedRecipes = recipes.filter((recipe) =>
+    selectedIds.includes(recipe.id),
+  );
+
   return (
     <main className="min-h-screen bg-stone-50 p-6">
-      <div className="mx-auto max-w-3xl">
+      <div className="mx-auto max-w-6xl">
         <header className="mb-6 flex items-center justify-between">
           <h1 className="text-3xl font-bold text-stone-800">MyChef</h1>
           {!showForm && (
@@ -32,13 +45,15 @@ function App() {
         </header>
 
         {showForm ? (
-          <RecipeForm
-            onSaved={() => {
-              setShowForm(false);
-              loadRecipes();
-            }}
-            onCancel={() => setShowForm(false)}
-          />
+          <div className="mx-auto max-w-3xl">
+            <RecipeForm
+              onSaved={() => {
+                setShowForm(false);
+                loadRecipes();
+              }}
+              onCancel={() => setShowForm(false)}
+            />
+          </div>
         ) : recipes.length === 0 ? (
           <button
             onClick={() => setShowForm(true)}
@@ -47,13 +62,35 @@ function App() {
             Még nincs recepted. Kattints ide, és add hozzá az elsőt!
           </button>
         ) : (
-          <ul className="space-y-2">
-            {recipes.map((recipe) => (
-              <li key={recipe.id} className="rounded-xl bg-white p-4 shadow">
-                {recipe.name} – {recipe.ingredients.length} hozzávaló
-              </li>
-            ))}
-          </ul>
+          <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {recipes.map((recipe) => (
+                <RecipeCard
+                  key={recipe.id}
+                  recipe={recipe}
+                  selected={selectedIds.includes(recipe.id)}
+                  onToggle={() => toggleRecipe(recipe.id)}
+                />
+              ))}
+            </div>
+
+            <aside className="h-fit rounded-2xl bg-white p-5 shadow lg:sticky lg:top-6">
+              <h2 className="text-lg font-semibold text-stone-800">
+                Bevásárlólista
+              </h2>
+              {selectedRecipes.length === 0 ? (
+                <p className="mt-2 text-sm text-stone-500">
+                  Jelölj ki recepteket, és itt összesítjük a hozzávalókat.
+                </p>
+              ) : (
+                <ul className="mt-2 space-y-1 text-sm">
+                  {selectedRecipes.map((recipe) => (
+                    <li key={recipe.id}>• {recipe.name}</li>
+                  ))}
+                </ul>
+              )}
+            </aside>
+          </div>
         )}
       </div>
     </main>

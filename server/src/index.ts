@@ -1,12 +1,27 @@
 import fs from "node:fs";
 import path from "node:path";
 import express from "express";
-import { config } from "./config";
-import { pool } from "./db";
-import { recipesRouter } from "./recipes";
+import { pool, port } from "./db";
+import { createRecipe, getAllIngredients, getAllRecipes } from "./recipes";
+import multer from "multer";
 
 const app = express();
 app.use(express.json());
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: "uploads",
+    filename: (_req, file, cb) => {
+      cb(null, Date.now() + path.extname(file.originalname));
+    },
+  }),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    cb(null, file.mimetype.startsWith("image/"));
+  },
+});
+
+app.use("/uploads", express.static("uploads"));
 
 app.get("/api/health", async (_req, res) => {
   try {
@@ -17,7 +32,51 @@ app.get("/api/health", async (_req, res) => {
   }
 });
 
-app.use("/api/recipes", recipesRouter);
+app.get("/api/recipes", async (_req, res) => {
+  try {
+    const recipes = await getAllRecipes();
+    res.json(recipes);
+  } catch (error) {
+    console.error("Receptek lekérése sikertelen:", error);
+    res.status(500).json({ error: "Nem sikerült lekérni a recepteket" });
+  }
+});
+
+app.post("/api/recipes", upload.single("image"), async (req, res) => {
+  const name = typeof req.body.name === "string" ? req.body.name.trim() : "";
+  const description =
+    typeof req.body.description === "string" ? req.body.description.trim() : "";
+  const ingredients = JSON.parse(req.body.ingredients ?? "[]");
+  const imagePath = req.file ? `/uploads/${req.file.filename}` : null;
+
+  if (!name) {
+    res.status(400).json({ error: "A recept neve kötelező" });
+    return;
+  }
+
+  try {
+    const recipe = await createRecipe(
+      name,
+      description || null,
+      ingredients,
+      imagePath,
+    );
+    res.status(201).json(recipe);
+  } catch (error) {
+    console.error("Recept mentése sikertelen:", error);
+    res.status(500).json({ error: "Nem sikerült menteni a receptet" });
+  }
+});
+
+app.get("/api/ingredients", async (_req, res) => {
+  try {
+    const ingredients = await getAllIngredients();
+    res.json(ingredients);
+  } catch (error) {
+    console.error("Hozzávalók lekérése sikertelen:", error);
+    res.status(500).json({ error: "Nem sikerült lekérni a hozzávalókat" });
+  }
+});
 
 const clientDir = path.resolve("../client/dist");
 if (fs.existsSync(clientDir)) {
@@ -27,6 +86,6 @@ if (fs.existsSync(clientDir)) {
   });
 }
 
-app.listen(config.port, "0.0.0.0", () => {
-  console.log(`Szerver fut: http://localhost:${config.port}`);
+app.listen(port, "0.0.0.0", () => {
+  console.log(`Szerver fut: http://localhost:${port}`);
 });

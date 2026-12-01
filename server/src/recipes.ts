@@ -1,9 +1,12 @@
-import { Router } from "express";
 import { pool } from "./db";
 
-export const recipesRouter = Router();
+export type RecipeIngredientInput = {
+  name: string;
+  quantity: number | null;
+  unit: string | null;
+};
 
-recipesRouter.get("/", async (_req, res) => {
+export async function getAllRecipes() {
   const recipes = await pool.query(
     "SELECT * FROM recipes ORDER BY created_at DESC",
   );
@@ -14,30 +17,26 @@ recipesRouter.get("/", async (_req, res) => {
     ORDER BY ri.position
   `);
 
-  const result = recipes.rows.map((recipe) => ({
+  return recipes.rows.map((recipe) => ({
     ...recipe,
     ingredients: ingredients.rows.filter((ing) => ing.recipe_id === recipe.id),
   }));
+}
 
-  res.json(result);
-});
-
-recipesRouter.post("/", async (req, res) => {
-  const { name } = req.body;
-  const ingredients = req.body.ingredients ?? [];
-
-  if (!name) {
-    res.status(400).json({ error: "A recept neve kötelező" });
-    return;
-  }
-
+export async function createRecipe(
+  name: string,
+  ingredients: RecipeIngredientInput[],
+  imagePath: string | null,
+  description: string | null,
+) {
   const client = await pool.connect();
+
   try {
     await client.query("BEGIN");
 
     const inserted = await client.query(
-      "INSERT INTO recipes (name) VALUES ($1) RETURNING *",
-      [name],
+      "INSERT INTO recipes (name, description, image_path) VALUES ($1, $2, $3) RETURNING *",
+      [name, description, imagePath],
     );
     const recipe = inserted.rows[0];
 
@@ -64,12 +63,18 @@ recipesRouter.post("/", async (req, res) => {
     }
 
     await client.query("COMMIT");
-    res.status(201).json(recipe);
-  } catch (err) {
+    return recipe;
+  } catch (error) {
     await client.query("ROLLBACK");
-    console.error(err);
-    res.status(500).json({ error: "Nem sikerült menteni a receptet" });
+    throw error;
   } finally {
     client.release();
   }
-});
+}
+
+export async function getAllIngredients() {
+  const result = await pool.query(
+    "SELECT id, name, category FROM ingredients ORDER BY name",
+  );
+  return result.rows;
+}
