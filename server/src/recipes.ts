@@ -1,0 +1,75 @@
+import { Router } from "express";
+import { pool } from "./db";
+
+export const recipesRouter = Router();
+
+recipesRouter.get("/", async (_req, res) => {
+  const recipes = await pool.query(
+    "SELECT * FROM recipes ORDER BY created_at DESC",
+  );
+  const ingredients = await pool.query(`
+    SELECT ri.recipe_id, i.id, i.name, i.category, ri.quantity, ri.unit
+    FROM recipe_ingredients ri
+    JOIN ingredients i ON i.id = ri.ingredient_id
+    ORDER BY ri.position
+  `);
+
+  const result = recipes.rows.map((recipe) => ({
+    ...recipe,
+    ingredients: ingredients.rows.filter((ing) => ing.recipe_id === recipe.id),
+  }));
+
+  res.json(result);
+});
+
+recipesRouter.post("/", async (req, res) => {
+  const { name } = req.body;
+  const ingredients = req.body.ingredients ?? [];
+
+  if (!name) {
+    res.status(400).json({ error: "A recept neve kötelező" });
+    return;
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+
+    const inserted = await client.query(
+      "INSERT INTO recipes (name) VALUES ($1) RETURNING *",
+      [name],
+    );
+    const recipe = inserted.rows[0];
+
+    for (const [index, ing] of ingredients.entries()) {
+      const ingName = ing.name.trim().toLowerCase();
+      if (!ingName) continue;
+
+      let found = await client.query(
+        "SELECT id FROM ingredients WHERE name = $1",
+        [ingName],
+      );
+
+      if (found.rows.length === 0) {
+        found = await client.query(
+          "INSERT INTO ingredients (name) VALUES ($1) RETURNING id",
+          [ingName],
+        );
+      }
+
+      await client.query(
+        "INSERT INTO recipe_ingredients (recipe_id, ingredient_id, quantity, unit, position) VALUES ($1, $2, $3, $4, $5)",
+        [recipe.id, found.rows[0].id, ing.quantity, ing.unit, index],
+      );
+    }
+
+    await client.query("COMMIT");
+    res.status(201).json(recipe);
+  } catch (err) {
+    await client.query("ROLLBACK");
+    console.error(err);
+    res.status(500).json({ error: "Nem sikerült menteni a receptet" });
+  } finally {
+    client.release();
+  }
+});

@@ -3,6 +3,7 @@ import path from "node:path";
 import express from "express";
 import { config } from "./config";
 import { pool } from "./db";
+import { recipesRouter } from "./recipes";
 
 const app = express();
 app.use(express.json());
@@ -15,6 +16,8 @@ app.get("/api/health", async (_req, res) => {
     res.status(500).json({ status: "error", db: "unreachable" });
   }
 });
+
+app.use("/api/recipes", recipesRouter);
 
 const clientDir = path.resolve("../client/dist");
 if (fs.existsSync(clientDir)) {
