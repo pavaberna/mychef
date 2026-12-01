@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import express from "express";
 import { config } from "./config";
 import { pool } from "./db";
@@ -13,6 +15,14 @@ app.get("/api/health", async (_req, res) => {
     res.status(500).json({ status: "error", db: "unreachable" });
   }
 });
+
+const clientDir = path.resolve("../client/dist");
+if (fs.existsSync(clientDir)) {
+  app.use(express.static(clientDir));
+  app.use((_req, res) => {
+    res.sendFile(path.join(clientDir, "index.html"));
+  });
+}
 
 app.listen(config.port, "0.0.0.0", () => {
   console.log(`Szerver fut: http://localhost:${config.port}`);

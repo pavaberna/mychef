@@ -16,5 +16,20 @@ services:
       timeout: 3s
       retries: 10
 
+  web:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: mychef
+      DB_PASSWORD: mychef
+      DB_NAME: mychef
+    ports:
+      - "8080:3000"
+
 volumes:
   db-data:
