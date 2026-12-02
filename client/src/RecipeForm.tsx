@@ -80,7 +80,7 @@ export function RecipeForm({ recipe, onSaved, onCancel }: Props) {
   return (
     <form
       onSubmit={handleSubmit}
-      className="space-y-6 rounded-2xl bg-white p-6 shadow"
+      className="space-y-6 rounded-2xl bg-white p-6 shadow-xl"
     >
       <h2 className="text-xl font-semibold">
         {recipe ? "Recept szerkesztése" : "Új recept"}
@@ -164,7 +164,7 @@ export function RecipeForm({ recipe, onSaved, onCancel }: Props) {
               value={row.name}
               onChange={(e) => updateRow(index, "name", e.target.value)}
               placeholder="Megnevezés"
-              className="flex-1 rounded-lg border border-stone-300 px-3 py-2"
+              className="min-w-0 flex-1 rounded-lg border border-stone-300 px-3 py-2"
               list="ingredient-options"
             />
             <input
@@ -174,12 +174,12 @@ export function RecipeForm({ recipe, onSaved, onCancel }: Props) {
               value={row.quantity}
               onChange={(e) => updateRow(index, "quantity", e.target.value)}
               placeholder="Mennyiség"
-              className="w-28 rounded-lg border border-stone-300 px-3 py-2"
+              className="w-20 rounded-lg border border-stone-300 px-2 py-2 sm:w-28 sm:px-3"
             />
             <select
               value={row.unit}
               onChange={(e) => updateRow(index, "unit", e.target.value)}
-              className="w-24 rounded-lg border border-stone-300 px-3 py-2"
+              className="w-20 rounded-lg border border-stone-300 px-2 py-2 sm:w-24 sm:px-3"
             >
               <option value="">–</option>
               {UNITS.map((unit) => (
@@ -238,7 +238,7 @@ export function RecipeForm({ recipe, onSaved, onCancel }: Props) {
         </button>
         <button
           type="submit"
-          className="rounded-lg bg-emerald-600 px-4 py-2 text-white hover:bg-emerald-700"
+          className="rounded-lg bg-emerald-700 px-4 py-2 font-semibold text-white hover:bg-emerald-800"
         >
           Mentés
         </button>

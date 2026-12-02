@@ -22,7 +22,7 @@ function round(value: number) {
   return Math.round(value * 100) / 100;
 }
 
-function toDisplayUnit(group: string, amount: number) {
+export function toDisplayUnit(group: string, amount: number) {
   if (group === "tömeg") {
     if (amount >= 1000) return { quantity: round(amount / 1000), unit: "kg" };
     if (amount >= 10) return { quantity: round(amount / 10), unit: "dkg" };

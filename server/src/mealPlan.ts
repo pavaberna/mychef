@@ -12,6 +12,13 @@ export async function addToMealPlan(recipeId: number) {
     "INSERT INTO meal_plan (recipe_id) VALUES ($1) ON CONFLICT (recipe_id) DO NOTHING",
     [recipeId],
   );
+  await pool.query(
+    `DELETE FROM shopping_removed
+     WHERE ingredient_id IN (
+       SELECT ingredient_id FROM recipe_ingredients WHERE recipe_id = $1
+     )`,
+    [recipeId],
+  );
 }
 
 export async function removeFromMealPlan(recipeId: number) {

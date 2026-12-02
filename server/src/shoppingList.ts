@@ -1,5 +1,7 @@
 import { pool } from "./db";
-import { sumIngredients, toBaseUnit } from "./units";
+import { sumIngredients, toBaseUnit, toDisplayUnit } from "./units";
+
+const BASE_UNITS: Record<string, string> = { tömeg: "g", térfogat: "ml" };
 
 const PLANNED_LINES = `SELECT ri.ingredient_id, i.name, ri.quantity, ri.unit, so.position
   FROM meal_plan mp
@@ -17,7 +19,11 @@ export async function getShoppingList() {
     "SELECT id, name, quantity, unit, position FROM shopping_custom ORDER BY id",
   );
   const adjustmentRows = await pool.query(
-    "SELECT ingredient_id, unit_group, amount FROM shopping_adjustment",
+    `SELECT sa.ingredient_id, sa.unit_group, sa.amount, i.name, so.position
+     FROM shopping_adjustment sa
+     JOIN ingredients i ON i.id = sa.ingredient_id
+     LEFT JOIN shopping_order so ON so.ingredient_id = sa.ingredient_id
+     WHERE sa.ingredient_id NOT IN (SELECT ingredient_id FROM shopping_removed)`,
   );
   const removed = await pool.query(
     `SELECT count(DISTINCT sr.ingredient_id)::int AS count
@@ -26,8 +32,19 @@ export async function getShoppingList() {
      JOIN meal_plan mp ON mp.recipe_id = ri.recipe_id`,
   );
 
+  const allLines = [...lines.rows];
+  for (const row of adjustmentRows.rows) {
+    allLines.push({
+      ingredient_id: row.ingredient_id,
+      name: row.name,
+      quantity: 0,
+      unit: BASE_UNITS[row.unit_group] ?? (row.unit_group || null),
+      position: row.position,
+    });
+  }
+
   const positions = new Map<number, number | null>(
-    lines.rows.map((row) => [row.ingredient_id, row.position]),
+    allLines.map((row) => [row.ingredient_id, row.position]),
   );
 
   const adjustments = new Map<string, number>(
@@ -37,7 +54,7 @@ export async function getShoppingList() {
     ]),
   );
 
-  const ingredientItems = sumIngredients(lines.rows, adjustments).map((item) => ({
+  const ingredientItems = sumIngredients(allLines, adjustments).map((item) => ({
     type: "ingredient",
     id: item.ingredient_id,
     name: item.name,
@@ -63,6 +80,9 @@ export async function getShoppingList() {
 }
 
 export async function removeShoppingItem(ingredientId: number) {
+  await pool.query("DELETE FROM shopping_adjustment WHERE ingredient_id = $1", [
+    ingredientId,
+  ]);
   await pool.query(
     "INSERT INTO shopping_removed (ingredient_id) VALUES ($1) ON CONFLICT DO NOTHING",
     [ingredientId],
@@ -73,11 +93,45 @@ export async function restoreShoppingItems() {
   await pool.query("DELETE FROM shopping_removed");
 }
 
+async function addToExistingItem(
+  name: string,
+  quantity: number,
+  unit: string | null,
+) {
+  const added = toBaseUnit(quantity, unit);
+  const { items } = await getShoppingList();
+  const existing = items.find(
+    (item) =>
+      item.name.trim().toLowerCase() === name.trim().toLowerCase() &&
+      item.quantity !== null &&
+      toBaseUnit(item.quantity, item.unit).group === added.group,
+  );
+  if (!existing || existing.quantity === null) return false;
+
+  if (existing.type === "ingredient") {
+    await pool.query(
+      `INSERT INTO shopping_adjustment (ingredient_id, unit_group, amount)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (ingredient_id, unit_group)
+       DO UPDATE SET amount = shopping_adjustment.amount + EXCLUDED.amount`,
+      [existing.id, added.group, added.amount],
+    );
+  } else {
+    const total = toBaseUnit(existing.quantity, existing.unit).amount + added.amount;
+    const display = toDisplayUnit(added.group, total);
+    await updateCustomItem(existing.id, display.quantity, display.unit);
+  }
+  return true;
+}
+
 export async function addCustomItem(
   name: string,
   quantity: number | null,
   unit: string | null,
 ) {
+  if (quantity !== null && (await addToExistingItem(name, quantity, unit))) {
+    return { merged: true };
+  }
   const result = await pool.query(
     "INSERT INTO shopping_custom (name, quantity, unit) VALUES ($1, $2, $3) RETURNING id, name, quantity, unit",
     [name, quantity, unit],
@@ -125,11 +179,12 @@ export async function setIngredientQuantity(
 export async function cleanUpAdjustments() {
   await pool.query(
     `DELETE FROM shopping_adjustment
-     WHERE ingredient_id NOT IN (
-       SELECT ri.ingredient_id
-       FROM meal_plan mp
-       JOIN recipe_ingredients ri ON ri.recipe_id = mp.recipe_id
-     )`,
+     WHERE amount <= 0
+       AND ingredient_id NOT IN (
+         SELECT ri.ingredient_id
+         FROM meal_plan mp
+         JOIN recipe_ingredients ri ON ri.recipe_id = mp.recipe_id
+       )`,
   );
 }
 

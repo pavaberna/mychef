@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ChefHat } from "lucide-react";
+import { ChefHat, Plus, Search, ShoppingCart, X } from "lucide-react";
 import {
   addToMealPlan,
   fetchMealPlan,
@@ -17,9 +17,9 @@ import { ShoppingTrip } from "./ShoppingTrip";
 import type { MealPlanEntry, Recipe, ShoppingListData } from "./types";
 
 function navClass(active: boolean) {
-  return `border-b-2 py-1 font-medium transition-colors ${
+  return `-mb-px flex h-full items-center gap-2 border-b-2 text-sm font-medium transition-colors ${
     active
-      ? "border-emerald-600 text-emerald-700"
+      ? "border-emerald-700 text-stone-900"
       : "border-transparent text-stone-500 hover:text-stone-800"
   }`;
 }
@@ -27,6 +27,8 @@ function navClass(active: boolean) {
 function App() {
   const [view, setView] = useState<"recipes" | "menu" | "shopping">("recipes");
   const [recipes, setRecipes] = useState<Recipe[]>([]);
+  const [search, setSearch] = useState("");
+  const [cartOpen, setCartOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [editingRecipe, setEditingRecipe] = useState<Recipe | null>(null);
   const [mealPlan, setMealPlan] = useState<MealPlanEntry[]>([]);
@@ -41,7 +43,7 @@ function App() {
   }
 
   function loadMealPlan() {
-    fetchMealPlan().then(setMealPlan);
+    return fetchMealPlan().then(setMealPlan);
   }
 
   function loadShoppingList() {
@@ -65,6 +67,9 @@ function App() {
   }, []);
 
   const selectedIds = mealPlan.map((entry) => entry.recipe_id);
+  const visibleRecipes = recipes.filter((recipe) =>
+    recipe.name.toLowerCase().includes(search.trim().toLowerCase()),
+  );
 
   async function toggleRecipe(id: number) {
     if (selectedIds.includes(id)) {
@@ -91,15 +96,19 @@ function App() {
   }
 
   return (
-    <div className="min-h-screen bg-stone-50">
-      <header className="border-b border-stone-200 bg-white shadow-sm">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-10 px-6 py-4">
-          <h1 className="flex items-center gap-2 text-2xl font-bold text-stone-800">
-            <ChefHat className="h-7 w-7 text-emerald-600" />
-            MyChef
+    <div className="min-h-screen bg-stone-100 text-stone-800">
+      <header className="border-b border-stone-200 bg-white">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-8 px-4 sm:px-6">
+          <h1 className="flex h-16 items-center gap-2 text-xl font-bold">
+            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-700 text-white">
+              <ChefHat className="h-5 w-5" />
+            </span>
+            <span>
+              My<span className="text-emerald-700">Chef</span>
+            </span>
           </h1>
 
-          <nav className="flex gap-6">
+          <nav className="order-last flex h-12 w-full gap-6 md:order-none md:h-16 md:w-auto">
             <button
               onClick={() => setView("recipes")}
               className={navClass(view === "recipes")}
@@ -111,6 +120,11 @@ function App() {
               className={navClass(view === "menu")}
             >
               Menütervező
+              {mealPlan.length > 0 && (
+                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+                  {mealPlan.length}
+                </span>
+              )}
             </button>
             <button
               onClick={() => setView("shopping")}
@@ -122,14 +136,15 @@ function App() {
 
           <button
             onClick={openNewForm}
-            className="ml-auto rounded-lg bg-emerald-600 px-4 py-2 text-white hover:bg-emerald-700"
+            className="ml-auto flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-800 sm:px-4"
           >
-            + Új recept
+            <Plus className="h-4 w-4" />
+            Új recept
           </button>
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl p-6">
+      <main className="mx-auto max-w-7xl p-4 sm:p-6 lg:py-8">
         {view === "shopping" ? (
           <ShoppingTrip list={shoppingList} />
         ) : view === "menu" ? (
@@ -139,33 +154,99 @@ function App() {
             onChanged={loadMealPlan}
           />
         ) : (
-          <div className="grid items-start gap-6 lg:grid-cols-[1fr_400px]">
-            {recipes.length === 0 ? (
-              <button
-                onClick={openNewForm}
-                className="w-full rounded-2xl border-2 border-dashed border-stone-300 p-12 text-stone-500 hover:border-emerald-500 hover:text-emerald-600"
-              >
-                Még nincs recepted. Kattints ide, és add hozzá az elsőt!
-              </button>
-            ) : (
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                {recipes.map((recipe) => (
-                  <RecipeCard
-                    key={recipe.id}
-                    recipe={recipe}
-                    selected={selectedIds.includes(recipe.id)}
-                    onToggle={() => toggleRecipe(recipe.id)}
-                    onEdit={() => openEditForm(recipe)}
-                    onDelete={() => handleDelete(recipe)}
+          <div className="grid items-start gap-8 lg:grid-cols-[1fr_380px]">
+            <div>
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-2xl font-bold text-stone-900">
+                  Receptjeim{" "}
+                  <span className="text-sm font-medium text-stone-400">
+                    ({recipes.length})
+                  </span>
+                </h2>
+                <label className="relative w-full sm:w-64">
+                  <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
+                  <input
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Recept keresése..."
+                    className="w-full rounded-lg border border-stone-200 bg-white py-2 pl-9 pr-3 text-sm"
                   />
-                ))}
+                </label>
               </div>
-            )}
 
-            <ShoppingList list={shoppingList} onChanged={loadShoppingList} />
+              {recipes.length === 0 ? (
+                <button
+                  onClick={openNewForm}
+                  className="w-full rounded-2xl border-2 border-dashed border-stone-300 p-12 text-stone-500 hover:border-emerald-500 hover:text-emerald-700"
+                >
+                  Még nincs recepted. Kattints ide, és add hozzá az elsőt!
+                </button>
+              ) : visibleRecipes.length === 0 ? (
+                <p className="py-12 text-center text-stone-500">
+                  Nincs ilyen nevű recept.
+                </p>
+              ) : (
+                <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+                  {visibleRecipes.map((recipe) => (
+                    <RecipeCard
+                      key={recipe.id}
+                      recipe={recipe}
+                      selected={selectedIds.includes(recipe.id)}
+                      onToggle={() => toggleRecipe(recipe.id)}
+                      onEdit={() => openEditForm(recipe)}
+                      onDelete={() => handleDelete(recipe)}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="hidden lg:block">
+              <ShoppingList list={shoppingList} onChanged={loadShoppingList} />
+            </div>
           </div>
         )}
       </main>
+
+      {view === "recipes" && (
+        <button
+          type="button"
+          title="Bevásárlólista"
+          onClick={() => setCartOpen(true)}
+          className="fixed bottom-5 right-5 z-40 rounded-full bg-emerald-700 p-4 text-white shadow-lg hover:bg-emerald-800 lg:hidden"
+        >
+          <ShoppingCart className="h-6 w-6" />
+          {shoppingList.items.length > 0 && (
+            <span className="absolute -right-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-white px-1.5 text-xs font-bold text-emerald-700 shadow">
+              {shoppingList.items.length}
+            </span>
+          )}
+        </button>
+      )}
+
+      {cartOpen && (
+        <div
+          onClick={() => setCartOpen(false)}
+          className="fixed inset-0 z-50 flex items-end bg-black/40 lg:hidden"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[85vh] w-full overflow-y-auto rounded-t-2xl bg-stone-100 p-3"
+          >
+            <div className="mb-2 flex justify-end">
+              <button
+                type="button"
+                title="Bezárás"
+                onClick={() => setCartOpen(false)}
+                className="rounded-lg p-1.5 text-stone-500 hover:bg-stone-200"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <ShoppingList list={shoppingList} onChanged={loadShoppingList} />
+          </div>
+        </div>
+      )}
 
       {formOpen && (
         <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4">
