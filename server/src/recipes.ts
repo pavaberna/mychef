@@ -8,9 +8,7 @@ export type RecipeIngredientInput = {
 };
 
 export async function getAllRecipes() {
-  const recipes = await pool.query(
-    "SELECT * FROM recipes ORDER BY created_at DESC",
-  );
+  const recipes = await pool.query("SELECT * FROM recipes");
   const ingredients = await pool.query(`
     SELECT ri.recipe_id, i.id, i.name, i.category, ri.quantity, ri.unit
     FROM recipe_ingredients ri
@@ -18,10 +16,12 @@ export async function getAllRecipes() {
     ORDER BY ri.position
   `);
 
-  return recipes.rows.map((recipe) => ({
-    ...recipe,
-    ingredients: ingredients.rows.filter((ing) => ing.recipe_id === recipe.id),
-  }));
+  return recipes.rows
+    .sort((a, b) => a.name.localeCompare(b.name, "hu"))
+    .map((recipe) => ({
+      ...recipe,
+      ingredients: ingredients.rows.filter((ing) => ing.recipe_id === recipe.id),
+    }));
 }
 
 async function saveIngredients(
