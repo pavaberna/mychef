@@ -1,15 +1,22 @@
 import { useState } from "react";
 import type { Recipe } from "./types";
-import { Trash2 } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 
 type Props = {
   recipe: Recipe;
   selected: boolean;
   onToggle: () => void;
+  onEdit: () => void;
   onDelete: () => void;
 };
 
-export function RecipeCard({ recipe, selected, onToggle, onDelete }: Props) {
+export function RecipeCard({
+  recipe,
+  selected,
+  onToggle,
+  onEdit,
+  onDelete,
+}: Props) {
   const [flipped, setFlipped] = useState(false);
 
   return (
@@ -23,44 +30,60 @@ export function RecipeCard({ recipe, selected, onToggle, onDelete }: Props) {
         }`}
       >
         <div
-          className={`absolute inset-0 overflow-hidden rounded-2xl bg-white shadow backface-hidden ${
+          className={`absolute inset-0 flex flex-col overflow-hidden rounded-2xl bg-white shadow backface-hidden ${
             selected ? "ring-4 ring-emerald-500" : ""
           }`}
         >
           <img
             src={recipe.image_path ?? "/placeholder.png"}
             alt={recipe.name}
-            className="h-52 w-full object-cover"
+            className="min-h-0 w-full flex-1 object-cover"
           />
 
-          <div className="absolute right-2 top-2 flex gap-2">
-            <button
-              type="button"
-              title="Recept törlése"
-              onClick={(e) => {
-                e.stopPropagation();
-                onDelete();
-              }}
-              className="rounded-full bg-white/90 p-2 text-stone-600 shadow hover:text-red-600"
-            >
-              <Trash2 className="h-4 w-4" />
-            </button>
-          </div>
-          <div className="flex items-center justify-between gap-2 p-4">
-            <h3 className="font-semibold text-stone-800">{recipe.name}</h3>
-            <label
-              onClick={(e) => e.stopPropagation()}
-              title="Hozzáadja a menütervezőhöz és a bevásárlólistához"
-              className="flex shrink-0 cursor-pointer items-center gap-2 text-sm text-stone-600"
-            >
-              Ezt főzöm
-              <input
-                type="checkbox"
-                checked={selected}
-                onChange={onToggle}
-                className="h-5 w-5 cursor-pointer accent-emerald-600"
-              />
-            </label>
+          <div className="flex items-start justify-between gap-3 px-4 py-3">
+            <div className="min-w-0">
+              <h3 className="truncate font-semibold text-stone-800">
+                {recipe.name}
+              </h3>
+              <label
+                onClick={(e) => e.stopPropagation()}
+                title="Hozzáadja a menütervezőhöz és a bevásárlólistához"
+                className="mt-2 inline-flex cursor-pointer items-center gap-2 text-sm text-stone-600"
+              >
+                <input
+                  type="checkbox"
+                  checked={selected}
+                  onChange={onToggle}
+                  className="h-5 w-5 cursor-pointer accent-emerald-600"
+                />
+                Ezt főzöm
+              </label>
+            </div>
+
+            <div className="flex shrink-0 flex-col gap-1">
+              <button
+                type="button"
+                title="Recept szerkesztése"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEdit();
+                }}
+                className="rounded-lg p-1.5 text-blue-600 hover:bg-blue-50 hover:text-blue-700"
+              >
+                <Pencil className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                title="Recept törlése"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDelete();
+                }}
+                className="rounded-lg p-1.5 text-stone-500 hover:bg-red-50 hover:text-red-600"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         </div>
 

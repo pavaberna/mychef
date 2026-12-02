@@ -7,6 +7,7 @@ import {
   deleteRecipe,
   getAllIngredients,
   getAllRecipes,
+  updateRecipe,
 } from "./recipes";
 import multer from "multer";
 import { addToMealPlan, getMealPlan, removeFromMealPlan } from "./mealPlan";
@@ -70,6 +71,45 @@ app.post("/api/recipes", upload.single("image"), async (req, res) => {
     res.status(201).json(recipe);
   } catch (error) {
     console.error("Recept mentése sikertelen:", error);
+    res.status(500).json({ error: "Nem sikerült menteni a receptet" });
+  }
+});
+
+app.put("/api/recipes/:id", upload.single("image"), async (req, res) => {
+  const name = typeof req.body.name === "string" ? req.body.name.trim() : "";
+  const description =
+    typeof req.body.description === "string" ? req.body.description.trim() : "";
+  const ingredients = JSON.parse(req.body.ingredients ?? "[]");
+  const imagePath = req.file ? `/uploads/${req.file.filename}` : null;
+
+  if (!name) {
+    res.status(400).json({ error: "A recept neve kötelező" });
+    return;
+  }
+
+  try {
+    const result = await updateRecipe(
+      Number(req.params.id),
+      name,
+      description || null,
+      ingredients,
+      imagePath,
+    );
+
+    if (!result) {
+      res.status(404).json({ error: "Nincs ilyen recept" });
+      return;
+    }
+
+    if (imagePath && result.oldImagePath) {
+      fs.rmSync(path.join("uploads", path.basename(result.oldImagePath)), {
+        force: true,
+      });
+    }
+
+    res.status(204).send();
+  } catch (error) {
+    console.error("Recept módosítása sikertelen:", error);
     res.status(500).json({ error: "Nem sikerült menteni a receptet" });
   }
 });

@@ -1,4 +1,5 @@
 import { pool } from "./db";
+import type { PoolClient } from "pg";
 
 export type RecipeIngredientInput = {
   name: string;
@@ -23,6 +24,34 @@ export async function getAllRecipes() {
   }));
 }
 
+async function saveIngredients(
+  client: PoolClient,
+  recipeId: number,
+  ingredients: RecipeIngredientInput[],
+) {
+  for (const [index, ing] of ingredients.entries()) {
+    const ingName = ing.name.trim().toLowerCase();
+    if (!ingName) continue;
+
+    let found = await client.query(
+      "SELECT id FROM ingredients WHERE name = $1",
+      [ingName],
+    );
+
+    if (found.rows.length === 0) {
+      found = await client.query(
+        "INSERT INTO ingredients (name) VALUES ($1) RETURNING id",
+        [ingName],
+      );
+    }
+
+    await client.query(
+      "INSERT INTO recipe_ingredients (recipe_id, ingredient_id, quantity, unit, position) VALUES ($1, $2, $3, $4, $5)",
+      [recipeId, found.rows[0].id, ing.quantity, ing.unit, index],
+    );
+  }
+}
+
 export async function createRecipe(
   name: string,
   description: string | null,
@@ -40,30 +69,50 @@ export async function createRecipe(
     );
     const recipe = inserted.rows[0];
 
-    for (const [index, ing] of ingredients.entries()) {
-      const ingName = ing.name.trim().toLowerCase();
-      if (!ingName) continue;
-
-      let found = await client.query(
-        "SELECT id FROM ingredients WHERE name = $1",
-        [ingName],
-      );
-
-      if (found.rows.length === 0) {
-        found = await client.query(
-          "INSERT INTO ingredients (name) VALUES ($1) RETURNING id",
-          [ingName],
-        );
-      }
-
-      await client.query(
-        "INSERT INTO recipe_ingredients (recipe_id, ingredient_id, quantity, unit, position) VALUES ($1, $2, $3, $4, $5)",
-        [recipe.id, found.rows[0].id, ing.quantity, ing.unit, index],
-      );
-    }
+    await saveIngredients(client, recipe.id, ingredients);
 
     await client.query("COMMIT");
     return recipe;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function updateRecipe(
+  id: number,
+  name: string,
+  description: string | null,
+  ingredients: RecipeIngredientInput[],
+  imagePath: string | null,
+) {
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    const old = await client.query(
+      "SELECT image_path FROM recipes WHERE id = $1",
+      [id],
+    );
+    if (old.rows.length === 0) {
+      await client.query("ROLLBACK");
+      return null;
+    }
+
+    await client.query(
+      "UPDATE recipes SET name = $1, description = $2, image_path = COALESCE($3, image_path) WHERE id = $4",
+      [name, description, imagePath, id],
+    );
+    await client.query("DELETE FROM recipe_ingredients WHERE recipe_id = $1", [
+      id,
+    ]);
+    await saveIngredients(client, id, ingredients);
+
+    await client.query("COMMIT");
+    return { oldImagePath: old.rows[0].image_path as string | null };
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;

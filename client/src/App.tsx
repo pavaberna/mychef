@@ -13,7 +13,8 @@ import type { MealPlanEntry, Recipe } from "./types";
 
 function App() {
   const [recipes, setRecipes] = useState<Recipe[]>([]);
-  const [showForm, setShowForm] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingRecipe, setEditingRecipe] = useState<Recipe | null>(null);
   const [mealPlan, setMealPlan] = useState<MealPlanEntry[]>([]);
   const [recipeToDelete, setRecipeToDelete] = useState<Recipe | null>(null);
 
@@ -23,6 +24,16 @@ function App() {
 
   function loadMealPlan() {
     fetchMealPlan().then(setMealPlan);
+  }
+
+  function openNewForm() {
+    setEditingRecipe(null);
+    setFormOpen(true);
+  }
+
+  function openEditForm(recipe: Recipe) {
+    setEditingRecipe(recipe);
+    setFormOpen(true);
   }
 
   useEffect(() => {
@@ -63,29 +74,17 @@ function App() {
       <div className="mx-auto max-w-6xl">
         <header className="mb-6 flex items-center justify-between">
           <h1 className="text-3xl font-bold text-stone-800">MyChef</h1>
-          {!showForm && (
-            <button
-              onClick={() => setShowForm(true)}
-              className="rounded-lg bg-emerald-600 px-4 py-2 text-white hover:bg-emerald-700"
-            >
-              + Új recept
-            </button>
-          )}
+          <button
+            onClick={openNewForm}
+            className="rounded-lg bg-emerald-600 px-4 py-2 text-white hover:bg-emerald-700"
+          >
+            + Új recept
+          </button>
         </header>
 
-        {showForm ? (
-          <div className="mx-auto max-w-3xl">
-            <RecipeForm
-              onSaved={() => {
-                setShowForm(false);
-                loadRecipes();
-              }}
-              onCancel={() => setShowForm(false)}
-            />
-          </div>
-        ) : recipes.length === 0 ? (
+        {recipes.length === 0 ? (
           <button
-            onClick={() => setShowForm(true)}
+            onClick={openNewForm}
             className="w-full rounded-2xl border-2 border-dashed border-stone-300 p-12 text-stone-500 hover:border-emerald-500 hover:text-emerald-600"
           >
             Még nincs recepted. Kattints ide, és add hozzá az elsőt!
@@ -99,6 +98,7 @@ function App() {
                   recipe={recipe}
                   selected={selectedIds.includes(recipe.id)}
                   onToggle={() => toggleRecipe(recipe.id)}
+                  onEdit={() => openEditForm(recipe)}
                   onDelete={() => handleDelete(recipe)}
                 />
               ))}
@@ -123,6 +123,21 @@ function App() {
           </div>
         )}
       </div>
+
+      {formOpen && (
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4">
+          <div className="my-8 w-full max-w-3xl">
+            <RecipeForm
+              recipe={editingRecipe}
+              onSaved={() => {
+                setFormOpen(false);
+                loadRecipes();
+              }}
+              onCancel={() => setFormOpen(false)}
+            />
+          </div>
+        </div>
+      )}
 
       {recipeToDelete && (
         <ConfirmDialog

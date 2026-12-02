@@ -1,6 +1,6 @@
 import { useEffect, useState, type SubmitEvent } from "react";
-import { createRecipe, fetchIngredients } from "./api";
-import type { CatalogIngredient } from "./types";
+import { createRecipe, fetchIngredients, updateRecipe } from "./api";
+import type { CatalogIngredient, Recipe } from "./types";
 import { X } from "lucide-react";
 
 const UNITS = [
@@ -22,14 +22,23 @@ type Row = { name: string; quantity: string; unit: string };
 const emptyRow = (): Row => ({ name: "", quantity: "", unit: "" });
 
 type Props = {
+  recipe: Recipe | null;
   onSaved: () => void;
   onCancel: () => void;
 };
 
-export function RecipeForm({ onSaved, onCancel }: Props) {
-  const [name, setName] = useState("");
-  const [description, setDescription] = useState("");
-  const [rows, setRows] = useState<Row[]>([emptyRow(), emptyRow(), emptyRow()]);
+export function RecipeForm({ recipe, onSaved, onCancel }: Props) {
+  const [name, setName] = useState(recipe?.name ?? "");
+  const [description, setDescription] = useState(recipe?.description ?? "");
+  const [rows, setRows] = useState<Row[]>(
+    recipe && recipe.ingredients.length > 0
+      ? recipe.ingredients.map((ing) => ({
+          name: ing.name,
+          quantity: ing.quantity === null ? "" : String(ing.quantity),
+          unit: ing.unit ?? "",
+        }))
+      : [emptyRow(), emptyRow(), emptyRow()],
+  );
   const [error, setError] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<CatalogIngredient[]>([]);
   const [image, setImage] = useState<File | null>(null);
@@ -57,18 +66,21 @@ export function RecipeForm({ onSaved, onCancel }: Props) {
     setError(null);
 
     try {
-      await createRecipe(
-        {
-          name,
-          description,
-          ingredients: rows.map((row) => ({
-            name: row.name,
-            quantity: row.quantity === "" ? null : Number(row.quantity),
-            unit: row.unit || null,
-          })),
-        },
-        image,
-      );
+      const input = {
+        name,
+        description,
+        ingredients: rows.map((row) => ({
+          name: row.name,
+          quantity: row.quantity === "" ? null : Number(row.quantity),
+          unit: row.unit || null,
+        })),
+      };
+
+      if (recipe) {
+        await updateRecipe(recipe.id, input, image);
+      } else {
+        await createRecipe(input, image);
+      }
       onSaved();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Ismeretlen hiba");
@@ -80,7 +92,9 @@ export function RecipeForm({ onSaved, onCancel }: Props) {
       onSubmit={handleSubmit}
       className="space-y-6 rounded-2xl bg-white p-6 shadow"
     >
-      <h2 className="text-xl font-semibold">Új recept</h2>
+      <h2 className="text-xl font-semibold">
+        {recipe ? "Recept szerkesztése" : "Új recept"}
+      </h2>
 
       <input
         value={name}
@@ -98,6 +112,11 @@ export function RecipeForm({ onSaved, onCancel }: Props) {
           onChange={(e) => setImage(e.target.files?.[0] ?? null)}
           className="mt-1 block w-full text-sm"
         />
+        {recipe?.image_path && (
+          <span className="mt-1 block text-xs text-stone-500">
+            Ha nem választasz újat, a jelenlegi kép marad.
+          </span>
+        )}
       </label>
 
       <div className="space-y-2">

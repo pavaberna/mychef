@@ -15,19 +15,43 @@ export async function fetchRecipes(): Promise<Recipe[]> {
   return (await response.json()) as Recipe[];
 }
 
-export async function createRecipe(
-  input: NewRecipeInput,
-  image: File | null,
-): Promise<void> {
+function toFormData(input: NewRecipeInput, image: File | null) {
   const formData = new FormData();
   formData.append("name", input.name);
   formData.append("description", input.description);
   formData.append("ingredients", JSON.stringify(input.ingredients));
   if (image) formData.append("image", image);
+  return formData;
+}
 
+export async function createRecipe(
+  input: NewRecipeInput,
+  image: File | null,
+): Promise<void> {
   const response = await fetch("/api/recipes", {
     method: "POST",
-    body: formData,
+    body: toFormData(input, image),
+  });
+
+  if (!response.ok) {
+    const errorData = (await response.json().catch(() => null)) as {
+      error?: string;
+    } | null;
+
+    throw new Error(
+      errorData?.error ?? `A recept mentése nem sikerült (${response.status}).`,
+    );
+  }
+}
+
+export async function updateRecipe(
+  id: number,
+  input: NewRecipeInput,
+  image: File | null,
+): Promise<void> {
+  const response = await fetch(`/api/recipes/${id}`, {
+    method: "PUT",
+    body: toFormData(input, image),
   });
 
   if (!response.ok) {
