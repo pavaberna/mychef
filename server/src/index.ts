@@ -2,7 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 import express from "express";
 import { pool, port } from "./db";
-import { createRecipe, getAllIngredients, getAllRecipes } from "./recipes";
+import {
+  createRecipe,
+  deleteRecipe,
+  getAllIngredients,
+  getAllRecipes,
+} from "./recipes";
 import multer from "multer";
 import { addToMealPlan, getMealPlan, removeFromMealPlan } from "./mealPlan";
 
@@ -66,6 +71,28 @@ app.post("/api/recipes", upload.single("image"), async (req, res) => {
   } catch (error) {
     console.error("Recept mentése sikertelen:", error);
     res.status(500).json({ error: "Nem sikerült menteni a receptet" });
+  }
+});
+
+app.delete("/api/recipes/:id", async (req, res) => {
+  try {
+    const deleted = await deleteRecipe(Number(req.params.id));
+
+    if (!deleted) {
+      res.status(404).json({ error: "Nincs ilyen recept" });
+      return;
+    }
+
+    if (deleted.image_path) {
+      fs.rmSync(path.join("uploads", path.basename(deleted.image_path)), {
+        force: true,
+      });
+    }
+
+    res.status(204).send();
+  } catch (error) {
+    console.error("Recept törlése sikertelen:", error);
+    res.status(500).json({ error: "Nem sikerült törölni a receptet" });
   }
 });
 

@@ -4,7 +4,9 @@ import {
   fetchMealPlan,
   fetchRecipes,
   removeFromMealPlan,
+  deleteRecipe,
 } from "./api";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { RecipeCard } from "./RecipeCard";
 import { RecipeForm } from "./RecipeForm";
 import type { MealPlanEntry, Recipe } from "./types";
@@ -13,6 +15,7 @@ function App() {
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [showForm, setShowForm] = useState(false);
   const [mealPlan, setMealPlan] = useState<MealPlanEntry[]>([]);
+  const [recipeToDelete, setRecipeToDelete] = useState<Recipe | null>(null);
 
   function loadRecipes() {
     fetchRecipes().then(setRecipes);
@@ -35,6 +38,19 @@ function App() {
     } else {
       await addToMealPlan(id);
     }
+    loadMealPlan();
+  }
+
+  function handleDelete(recipe: Recipe) {
+    setRecipeToDelete(recipe);
+  }
+
+  async function confirmDelete() {
+    if (!recipeToDelete) return;
+
+    await deleteRecipe(recipeToDelete.id);
+    setRecipeToDelete(null);
+    loadRecipes();
     loadMealPlan();
   }
 
@@ -83,6 +99,7 @@ function App() {
                   recipe={recipe}
                   selected={selectedIds.includes(recipe.id)}
                   onToggle={() => toggleRecipe(recipe.id)}
+                  onDelete={() => handleDelete(recipe)}
                 />
               ))}
             </div>
@@ -106,6 +123,16 @@ function App() {
           </div>
         )}
       </div>
+
+      {recipeToDelete && (
+        <ConfirmDialog
+          title="Recept törlése"
+          message={`Biztosan törlöd a(z) „${recipeToDelete.name}” receptet? Ez nem vonható vissza.`}
+          confirmLabel="Törlés"
+          onConfirm={confirmDelete}
+          onCancel={() => setRecipeToDelete(null)}
+        />
+      )}
     </main>
   );
 }

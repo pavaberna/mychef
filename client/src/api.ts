@@ -80,3 +80,11 @@ export async function removeFromMealPlan(recipeId: number): Promise<void> {
     throw new Error(`A menüből törlés nem sikerült (${response.status}).`);
   }
 }
+
+export async function deleteRecipe(id: number): Promise<void> {
+  const response = await fetch(`/api/recipes/${id}`, { method: "DELETE" });
+
+  if (!response.ok) {
+    throw new Error(`A recept törlése nem sikerült (${response.status}).`);
+  }
+}

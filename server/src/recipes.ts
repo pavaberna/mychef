@@ -25,9 +25,9 @@ export async function getAllRecipes() {
 
 export async function createRecipe(
   name: string,
+  description: string | null,
   ingredients: RecipeIngredientInput[],
   imagePath: string | null,
-  description: string | null,
 ) {
   const client = await pool.connect();
 
@@ -77,4 +77,12 @@ export async function getAllIngredients() {
     "SELECT id, name, category FROM ingredients ORDER BY name",
   );
   return result.rows;
+}
+
+export async function deleteRecipe(id: number) {
+  const result = await pool.query(
+    "DELETE FROM recipes WHERE id = $1 RETURNING image_path",
+    [id],
+  );
+  return result.rows[0] ?? null;
 }
