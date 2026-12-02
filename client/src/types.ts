@@ -35,3 +35,16 @@ export type MealPlanEntry = {
   recipe_id: number;
   plan_date: string | null;
 };
+
+export type ShoppingItem = {
+  type: "ingredient" | "custom";
+  id: number;
+  name: string;
+  quantity: number | null;
+  unit: string | null;
+};
+
+export type ShoppingListData = {
+  items: ShoppingItem[];
+  removedCount: number;
+};

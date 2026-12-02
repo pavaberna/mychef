@@ -5,11 +5,13 @@ import {
   fetchRecipes,
   removeFromMealPlan,
   deleteRecipe,
+  fetchShoppingList,
 } from "./api";
+import { ShoppingList } from "./ShoppingList";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { RecipeCard } from "./RecipeCard";
 import { RecipeForm } from "./RecipeForm";
-import type { MealPlanEntry, Recipe } from "./types";
+import type { MealPlanEntry, Recipe, ShoppingListData } from "./types";
 
 function App() {
   const [recipes, setRecipes] = useState<Recipe[]>([]);
@@ -17,6 +19,10 @@ function App() {
   const [editingRecipe, setEditingRecipe] = useState<Recipe | null>(null);
   const [mealPlan, setMealPlan] = useState<MealPlanEntry[]>([]);
   const [recipeToDelete, setRecipeToDelete] = useState<Recipe | null>(null);
+  const [shoppingList, setShoppingList] = useState<ShoppingListData>({
+    items: [],
+    removedCount: 0,
+  });
 
   function loadRecipes() {
     fetchRecipes().then(setRecipes);
@@ -24,6 +30,10 @@ function App() {
 
   function loadMealPlan() {
     fetchMealPlan().then(setMealPlan);
+  }
+
+  function loadShoppingList() {
+    return fetchShoppingList().then(setShoppingList);
   }
 
   function openNewForm() {
@@ -39,6 +49,7 @@ function App() {
   useEffect(() => {
     loadRecipes();
     loadMealPlan();
+    loadShoppingList();
   }, []);
 
   const selectedIds = mealPlan.map((entry) => entry.recipe_id);
@@ -50,6 +61,7 @@ function App() {
       await addToMealPlan(id);
     }
     loadMealPlan();
+    loadShoppingList();
   }
 
   function handleDelete(recipe: Recipe) {
@@ -63,11 +75,8 @@ function App() {
     setRecipeToDelete(null);
     loadRecipes();
     loadMealPlan();
+    loadShoppingList();
   }
-
-  const selectedRecipes = recipes.filter((recipe) =>
-    selectedIds.includes(recipe.id),
-  );
 
   return (
     <main className="min-h-screen bg-stone-50 p-6">
@@ -90,7 +99,7 @@ function App() {
             Még nincs recepted. Kattints ide, és add hozzá az elsőt!
           </button>
         ) : (
-          <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+          <div className="grid items-start gap-6 lg:grid-cols-[1fr_320px]">
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {recipes.map((recipe) => (
                 <RecipeCard
@@ -104,22 +113,7 @@ function App() {
               ))}
             </div>
 
-            <aside className="h-fit rounded-2xl bg-white p-5 shadow lg:sticky lg:top-6">
-              <h2 className="text-lg font-semibold text-stone-800">
-                Bevásárlólista
-              </h2>
-              {selectedRecipes.length === 0 ? (
-                <p className="mt-2 text-sm text-stone-500">
-                  Jelölj ki recepteket, és itt összesítjük a hozzávalókat.
-                </p>
-              ) : (
-                <ul className="mt-2 space-y-1 text-sm">
-                  {selectedRecipes.map((recipe) => (
-                    <li key={recipe.id}>• {recipe.name}</li>
-                  ))}
-                </ul>
-              )}
-            </aside>
+            <ShoppingList list={shoppingList} onChanged={loadShoppingList} />
           </div>
         )}
       </div>
@@ -132,6 +126,7 @@ function App() {
               onSaved={() => {
                 setFormOpen(false);
                 loadRecipes();
+                loadShoppingList();
               }}
               onCancel={() => setFormOpen(false)}
             />

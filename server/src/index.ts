@@ -11,6 +11,14 @@ import {
 } from "./recipes";
 import multer from "multer";
 import { addToMealPlan, getMealPlan, removeFromMealPlan } from "./mealPlan";
+import {
+  addCustomItem,
+  deleteCustomItem,
+  getShoppingList,
+  removeShoppingItem,
+  restoreShoppingItems,
+  saveShoppingOrder,
+} from "./shoppingList";
 
 const app = express();
 app.use(express.json());
@@ -172,6 +180,69 @@ app.delete("/api/meal-plan/:recipeId", async (req, res) => {
   } catch (error) {
     console.error("Menüből törlés sikertelen:", error);
     res.status(500).json({ error: "Nem sikerült törölni a menüből" });
+  }
+});
+
+app.get("/api/shopping-list", async (_req, res) => {
+  try {
+    res.json(await getShoppingList());
+  } catch (error) {
+    console.error("Bevásárlólista lekérése sikertelen:", error);
+    res.status(500).json({ error: "Nem sikerült lekérni a bevásárlólistát" });
+  }
+});
+
+app.delete("/api/shopping-list/items/:ingredientId", async (req, res) => {
+  try {
+    await removeShoppingItem(Number(req.params.ingredientId));
+    res.status(204).send();
+  } catch (error) {
+    console.error("Tétel törlése sikertelen:", error);
+    res.status(500).json({ error: "Nem sikerült törölni a tételt" });
+  }
+});
+
+app.delete("/api/shopping-list/removed", async (_req, res) => {
+  try {
+    await restoreShoppingItems();
+    res.status(204).send();
+  } catch (error) {
+    console.error("Visszaállítás sikertelen:", error);
+    res.status(500).json({ error: "Nem sikerült visszaállítani a tételeket" });
+  }
+});
+
+app.post("/api/shopping-list/custom", async (req, res) => {
+  const name = String(req.body.name ?? "").trim();
+  if (!name) {
+    res.status(400).json({ error: "Add meg a tétel nevét" });
+    return;
+  }
+  try {
+    res.status(201).json(await addCustomItem(name));
+  } catch (error) {
+    console.error("Saját tétel mentése sikertelen:", error);
+    res.status(500).json({ error: "Nem sikerült menteni a tételt" });
+  }
+});
+
+app.delete("/api/shopping-list/custom/:id", async (req, res) => {
+  try {
+    await deleteCustomItem(Number(req.params.id));
+    res.status(204).send();
+  } catch (error) {
+    console.error("Saját tétel törlése sikertelen:", error);
+    res.status(500).json({ error: "Nem sikerült törölni a tételt" });
+  }
+});
+
+app.put("/api/shopping-list/order", async (req, res) => {
+  try {
+    await saveShoppingOrder(req.body.items ?? []);
+    res.status(204).send();
+  } catch (error) {
+    console.error("Sorrend mentése sikertelen:", error);
+    res.status(500).json({ error: "Nem sikerült menteni a sorrendet" });
   }
 });
 

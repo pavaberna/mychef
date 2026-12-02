@@ -3,6 +3,8 @@ import type {
   MealPlanEntry,
   NewRecipeInput,
   Recipe,
+  ShoppingItem,
+  ShoppingListData,
 } from "./types";
 
 export async function fetchRecipes(): Promise<Recipe[]> {
@@ -110,5 +112,73 @@ export async function deleteRecipe(id: number): Promise<void> {
 
   if (!response.ok) {
     throw new Error(`A recept törlése nem sikerült (${response.status}).`);
+  }
+}
+
+export async function fetchShoppingList(): Promise<ShoppingListData> {
+  const response = await fetch("/api/shopping-list");
+
+  if (!response.ok) {
+    throw new Error(
+      `A bevásárlólista lekérése nem sikerült (${response.status}).`,
+    );
+  }
+
+  return (await response.json()) as ShoppingListData;
+}
+
+export async function removeShoppingItem(ingredientId: number): Promise<void> {
+  const response = await fetch(`/api/shopping-list/items/${ingredientId}`, {
+    method: "DELETE",
+  });
+
+  if (!response.ok) {
+    throw new Error(`A tétel törlése nem sikerült (${response.status}).`);
+  }
+}
+
+export async function restoreShoppingItems(): Promise<void> {
+  const response = await fetch("/api/shopping-list/removed", {
+    method: "DELETE",
+  });
+
+  if (!response.ok) {
+    throw new Error(`A visszaállítás nem sikerült (${response.status}).`);
+  }
+}
+
+export async function addCustomItem(name: string): Promise<void> {
+  const response = await fetch("/api/shopping-list/custom", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`A tétel mentése nem sikerült (${response.status}).`);
+  }
+}
+
+export async function deleteCustomItem(id: number): Promise<void> {
+  const response = await fetch(`/api/shopping-list/custom/${id}`, {
+    method: "DELETE",
+  });
+
+  if (!response.ok) {
+    throw new Error(`A tétel törlése nem sikerült (${response.status}).`);
+  }
+}
+
+export async function saveShoppingOrder(items: ShoppingItem[]): Promise<void> {
+  const response = await fetch("/api/shopping-list/order", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      items: items.map((item) => ({ type: item.type, id: item.id })),
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`A sorrend mentése nem sikerült (${response.status}).`);
   }
 }

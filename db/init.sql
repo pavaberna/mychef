@@ -26,3 +26,19 @@ CREATE TABLE meal_plan (
     recipe_id INTEGER NOT NULL UNIQUE REFERENCES recipes(id) ON DELETE CASCADE,
     plan_date DATE
 );
+
+
+CREATE TABLE shopping_removed (
+    ingredient_id INTEGER PRIMARY KEY REFERENCES ingredients(id) ON DELETE CASCADE
+);
+
+CREATE TABLE shopping_custom (
+    id   SERIAL PRIMARY KEY,
+    name     TEXT NOT NULL,
+    position INTEGER
+);
+
+CREATE TABLE shopping_order (
+    ingredient_id INTEGER PRIMARY KEY REFERENCES ingredients(id) ON DELETE CASCADE,
+    position      INTEGER NOT NULL
+);
