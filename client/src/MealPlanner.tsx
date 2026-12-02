@@ -15,10 +15,21 @@ function toDateString(date: Date) {
   return `${date.getFullYear()}-${month}-${day}`;
 }
 
-function getMonday(date: Date) {
-  const monday = new Date(date);
-  monday.setDate(date.getDate() - ((date.getDay() + 6) % 7));
-  return monday;
+const DAY_NAMES = [
+  "vasárnap",
+  "hétfő",
+  "kedd",
+  "szerda",
+  "csütörtök",
+  "péntek",
+  "szombat",
+];
+const START_DAY_KEY = "mychef-week-start";
+
+function getWeekStart(date: Date, startDay: number) {
+  const start = new Date(date);
+  start.setDate(date.getDate() - ((date.getDay() - startDay + 7) % 7));
+  return start;
 }
 
 function PlannedRecipe({
@@ -57,7 +68,18 @@ function PlannedRecipe({
 }
 
 export function MealPlanner({ recipes, mealPlan, onChanged }: Props) {
-  const [weekStart, setWeekStart] = useState(() => getMonday(new Date()));
+  const [startDay, setStartDay] = useState(() =>
+    Number(localStorage.getItem(START_DAY_KEY) ?? 1),
+  );
+  const [weekStart, setWeekStart] = useState(() =>
+    getWeekStart(new Date(), startDay),
+  );
+
+  function changeStartDay(day: number) {
+    setStartDay(day);
+    localStorage.setItem(START_DAY_KEY, String(day));
+    setWeekStart(getWeekStart(new Date(), day));
+  }
   const [dropTarget, setDropTarget] = useState<string | null>(null);
 
   const days = Array.from({ length: 7 }, (_, index) => {
@@ -137,7 +159,23 @@ export function MealPlanner({ recipes, mealPlan, onChanged }: Props) {
         >
           <ChevronLeft className="h-5 w-5" />
         </button>
-        <span className="font-medium text-stone-700">{weekLabel}</span>
+        <div className="flex flex-col items-center gap-1">
+          <span className="font-medium text-stone-700">{weekLabel}</span>
+          <label className="text-xs text-stone-500">
+            A hét kezdőnapja:{" "}
+            <select
+              value={startDay}
+              onChange={(e) => changeStartDay(Number(e.target.value))}
+              className="rounded-md border border-stone-300 bg-white px-1 py-0.5 text-xs text-stone-700"
+            >
+              {[1, 2, 3, 4, 5, 6, 0].map((day) => (
+                <option key={day} value={day}>
+                  {DAY_NAMES[day]}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
         <button
           type="button"
           title="Következő hét"
@@ -151,15 +189,19 @@ export function MealPlanner({ recipes, mealPlan, onChanged }: Props) {
       <div className="grid grid-cols-7 gap-2">
         {days.map((day) => {
           const date = toDateString(day);
+          const isWeekend = day.getDay() === 0 || day.getDay() === 6;
+          let background = isWeekend ? "bg-stone-100" : "bg-white";
+          if (dropTarget === date) background = "bg-emerald-50";
+
           return (
             <div
               key={date}
               onDragOver={(e) => handleDragOver(e, date)}
               onDragLeave={() => setDropTarget(null)}
               onDrop={(e) => handleDrop(e, date)}
-              className={`min-h-48 rounded-xl p-2 shadow-sm transition-colors ${
-                dropTarget === date ? "bg-emerald-50" : "bg-white"
-              } ${date === today ? "ring-2 ring-emerald-500" : ""}`}
+              className={`min-h-48 rounded-xl p-2 shadow-sm transition-colors ${background} ${
+                date === today ? "ring-2 ring-emerald-500" : ""
+              }`}
             >
               <div className="mb-2 text-center">
                 <div className="text-xs font-medium uppercase text-stone-500">
@@ -171,6 +213,11 @@ export function MealPlanner({ recipes, mealPlan, onChanged }: Props) {
                     day: "numeric",
                   })}
                 </div>
+                {date === today && (
+                  <span className="mt-1 inline-block rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold uppercase text-white">
+                    Ma
+                  </span>
+                )}
               </div>
               <div className="space-y-2">
                 {recipesOn(date).map((recipe) => (

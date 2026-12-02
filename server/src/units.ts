@@ -36,7 +36,18 @@ function toDisplayUnit(group: string, amount: number) {
   return { quantity: round(amount), unit: group || null };
 }
 
-export function sumIngredients(lines: IngredientLine[]) {
+export function toBaseUnit(quantity: number, unit: string | null) {
+  const info = unit ? UNITS[unit] : undefined;
+  return {
+    group: info ? info.group : (unit ?? ""),
+    amount: quantity * (info ? info.factor : 1),
+  };
+}
+
+export function sumIngredients(
+  lines: IngredientLine[],
+  adjustments = new Map<string, number>(),
+) {
   const totals = new Map<
     string,
     {
@@ -48,9 +59,9 @@ export function sumIngredients(lines: IngredientLine[]) {
   >();
 
   for (const line of lines) {
-    const info = line.unit ? UNITS[line.unit] : undefined;
     const isSpoon = line.unit !== null && SPOON_UNITS.includes(line.unit);
-    const group = isSpoon ? "kanál" : info ? info.group : (line.unit ?? "");
+    const base = toBaseUnit(line.quantity ?? 0, line.unit);
+    const group = isSpoon ? "kanál" : base.group;
     const key = `${line.ingredient_id}-${group}`;
     const total = totals.get(key) ?? {
       ingredient_id: line.ingredient_id,
@@ -60,24 +71,31 @@ export function sumIngredients(lines: IngredientLine[]) {
     };
 
     if (line.quantity !== null && !isSpoon) {
-      total.amount =
-        (total.amount ?? 0) + line.quantity * (info ? info.factor : 1);
+      total.amount = (total.amount ?? 0) + base.amount;
     }
     totals.set(key, total);
   }
 
-  return [...totals.values()].map((total) =>
-    total.amount === null
-      ? {
-          ingredient_id: total.ingredient_id,
-          name: total.name,
-          quantity: null,
-          unit: null,
-        }
-      : {
-          ingredient_id: total.ingredient_id,
-          name: total.name,
-          ...toDisplayUnit(total.group, total.amount),
-        },
-  );
+  for (const [key, total] of totals) {
+    if (total.amount !== null) {
+      total.amount += adjustments.get(key) ?? 0;
+    }
+  }
+
+  return [...totals.values()]
+    .filter((total) => total.amount === null || total.amount > 0)
+    .map((total) =>
+      total.amount === null
+        ? {
+            ingredient_id: total.ingredient_id,
+            name: total.name,
+            quantity: null,
+            unit: null,
+          }
+        : {
+            ingredient_id: total.ingredient_id,
+            name: total.name,
+            ...toDisplayUnit(total.group, total.amount),
+          },
+    );
 }

@@ -17,12 +17,17 @@ export async function fetchRecipes(): Promise<Recipe[]> {
   return (await response.json()) as Recipe[];
 }
 
-function toFormData(input: NewRecipeInput, image: File | null) {
+function toFormData(
+  input: NewRecipeInput,
+  image: File | null,
+  removeImage = false,
+) {
   const formData = new FormData();
   formData.append("name", input.name);
   formData.append("description", input.description);
   formData.append("ingredients", JSON.stringify(input.ingredients));
   if (image) formData.append("image", image);
+  if (removeImage) formData.append("removeImage", "true");
   return formData;
 }
 
@@ -50,10 +55,11 @@ export async function updateRecipe(
   id: number,
   input: NewRecipeInput,
   image: File | null,
+  removeImage: boolean,
 ): Promise<void> {
   const response = await fetch(`/api/recipes/${id}`, {
     method: "PUT",
-    body: toFormData(input, image),
+    body: toFormData(input, image, removeImage),
   });
 
   if (!response.ok) {
@@ -147,11 +153,15 @@ export async function restoreShoppingItems(): Promise<void> {
   }
 }
 
-export async function addCustomItem(name: string): Promise<void> {
+export async function addCustomItem(
+  name: string,
+  quantity: number | null,
+  unit: string | null,
+): Promise<void> {
   const response = await fetch("/api/shopping-list/custom", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name }),
+    body: JSON.stringify({ name, quantity, unit }),
   });
 
   if (!response.ok) {
@@ -195,5 +205,25 @@ export async function setMealPlanDate(
 
   if (!response.ok) {
     throw new Error(`A nap mentése nem sikerült (${response.status}).`);
+  }
+}
+
+export async function updateShoppingQuantity(
+  item: ShoppingItem,
+  quantity: number | null,
+  unit: string | null,
+): Promise<void> {
+  const url =
+    item.type === "ingredient"
+      ? `/api/shopping-list/items/${item.id}`
+      : `/api/shopping-list/custom/${item.id}`;
+  const response = await fetch(url, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ quantity, unit }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`A mennyiség mentése nem sikerült (${response.status}).`);
   }
 }

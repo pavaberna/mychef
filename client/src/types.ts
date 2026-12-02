@@ -1,3 +1,17 @@
+export const UNITS = [
+  "g",
+  "dkg",
+  "kg",
+  "ml",
+  "dl",
+  "l",
+  "db",
+  "ek",
+  "tk",
+  "mk",
+  "csomag",
+];
+
 export type RecipeIngredient = {
   id: number;
   name: string;
@@ -48,3 +62,7 @@ export type ShoppingListData = {
   items: ShoppingItem[];
   removedCount: number;
 };
+
+export function itemKey(item: ShoppingItem) {
+  return `${item.type}-${item.id}-${item.unit}`;
+}

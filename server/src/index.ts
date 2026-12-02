@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import express from "express";
+import express, { type NextFunction, type Request, type Response } from "express";
 import { pool, port } from "./db";
 import {
   createRecipe,
@@ -18,30 +18,70 @@ import {
 } from "./mealPlan";
 import {
   addCustomItem,
+  cleanUpAdjustments,
   deleteCustomItem,
   getShoppingList,
   removeShoppingItem,
   restoreShoppingItems,
   saveShoppingOrder,
+  setIngredientQuantity,
+  updateCustomItem,
 } from "./shoppingList";
+
+function parseQuantity(value: unknown) {
+  if (value === null || value === undefined || value === "") return null;
+  const quantity = Number(value);
+  return Number.isFinite(quantity) && quantity >= 0 ? quantity : undefined;
+}
 
 const app = express();
 app.use(express.json());
+
+const IMAGE_TYPES: Record<string, string> = {
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  "image/webp": ".webp",
+  "image/avif": ".avif",
+  "image/gif": ".gif",
+};
 
 const upload = multer({
   storage: multer.diskStorage({
     destination: "uploads",
     filename: (_req, file, cb) => {
-      cb(null, Date.now() + path.extname(file.originalname));
+      cb(null, Date.now() + IMAGE_TYPES[file.mimetype]);
     },
   }),
   limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
-    cb(null, file.mimetype.startsWith("image/"));
+    if (IMAGE_TYPES[file.mimetype]) {
+      cb(null, true);
+    } else {
+      cb(new Error("Csak JPG, PNG, WEBP, AVIF vagy GIF kép tölthető fel"));
+    }
   },
 });
 
-app.use("/uploads", express.static("uploads"));
+function uploadImage(req: Request, res: Response, next: NextFunction) {
+  upload.single("image")(req, res, (error) => {
+    if (error instanceof multer.MulterError && error.code === "LIMIT_FILE_SIZE") {
+      res.status(400).json({ error: "A kép legfeljebb 5 MB lehet" });
+      return;
+    }
+    if (error) {
+      res.status(400).json({ error: error.message });
+      return;
+    }
+    next();
+  });
+}
+
+app.use(
+  "/uploads",
+  express.static("uploads", {
+    setHeaders: (res) => res.set("X-Content-Type-Options", "nosniff"),
+  }),
+);
 
 app.get("/api/health", async (_req, res) => {
   try {
@@ -62,7 +102,7 @@ app.get("/api/recipes", async (_req, res) => {
   }
 });
 
-app.post("/api/recipes", upload.single("image"), async (req, res) => {
+app.post("/api/recipes", uploadImage, async (req, res) => {
   const name = typeof req.body.name === "string" ? req.body.name.trim() : "";
   const description =
     typeof req.body.description === "string" ? req.body.description.trim() : "";
@@ -88,12 +128,13 @@ app.post("/api/recipes", upload.single("image"), async (req, res) => {
   }
 });
 
-app.put("/api/recipes/:id", upload.single("image"), async (req, res) => {
+app.put("/api/recipes/:id", uploadImage, async (req, res) => {
   const name = typeof req.body.name === "string" ? req.body.name.trim() : "";
   const description =
     typeof req.body.description === "string" ? req.body.description.trim() : "";
   const ingredients = JSON.parse(req.body.ingredients ?? "[]");
   const imagePath = req.file ? `/uploads/${req.file.filename}` : null;
+  const removeImage = req.body.removeImage === "true";
 
   if (!name) {
     res.status(400).json({ error: "A recept neve kötelező" });
@@ -107,6 +148,7 @@ app.put("/api/recipes/:id", upload.single("image"), async (req, res) => {
       description || null,
       ingredients,
       imagePath,
+      removeImage,
     );
 
     if (!result) {
@@ -114,7 +156,7 @@ app.put("/api/recipes/:id", upload.single("image"), async (req, res) => {
       return;
     }
 
-    if (imagePath && result.oldImagePath) {
+    if ((imagePath || removeImage) && result.oldImagePath) {
       fs.rmSync(path.join("uploads", path.basename(result.oldImagePath)), {
         force: true,
       });
@@ -142,6 +184,7 @@ app.delete("/api/recipes/:id", async (req, res) => {
       });
     }
 
+    await cleanUpAdjustments();
     res.status(204).send();
   } catch (error) {
     console.error("Recept törlése sikertelen:", error);
@@ -181,6 +224,7 @@ app.post("/api/meal-plan/:recipeId", async (req, res) => {
 app.delete("/api/meal-plan/:recipeId", async (req, res) => {
   try {
     await removeFromMealPlan(Number(req.params.recipeId));
+    await cleanUpAdjustments();
     res.status(204).send();
   } catch (error) {
     console.error("Menüből törlés sikertelen:", error);
@@ -232,15 +276,56 @@ app.delete("/api/shopping-list/removed", async (_req, res) => {
 
 app.post("/api/shopping-list/custom", async (req, res) => {
   const name = String(req.body.name ?? "").trim();
-  if (!name) {
-    res.status(400).json({ error: "Add meg a tétel nevét" });
+  const quantity = parseQuantity(req.body.quantity);
+  if (!name || quantity === undefined) {
+    res.status(400).json({ error: "Add meg a tétel nevét és egy jó mennyiséget" });
     return;
   }
   try {
-    res.status(201).json(await addCustomItem(name));
+    res
+      .status(201)
+      .json(await addCustomItem(name, quantity, req.body.unit || null));
   } catch (error) {
     console.error("Saját tétel mentése sikertelen:", error);
     res.status(500).json({ error: "Nem sikerült menteni a tételt" });
+  }
+});
+
+app.put("/api/shopping-list/custom/:id", async (req, res) => {
+  const quantity = parseQuantity(req.body.quantity);
+  if (quantity === undefined) {
+    res.status(400).json({ error: "Hibás mennyiség" });
+    return;
+  }
+  try {
+    await updateCustomItem(
+      Number(req.params.id),
+      quantity,
+      req.body.unit || null,
+    );
+    res.status(204).send();
+  } catch (error) {
+    console.error("Saját tétel módosítása sikertelen:", error);
+    res.status(500).json({ error: "Nem sikerült módosítani a tételt" });
+  }
+});
+
+app.put("/api/shopping-list/items/:ingredientId", async (req, res) => {
+  const quantity = parseQuantity(req.body.quantity);
+  if (quantity === undefined || quantity === null) {
+    res.status(400).json({ error: "Hibás mennyiség" });
+    return;
+  }
+  try {
+    await setIngredientQuantity(
+      Number(req.params.ingredientId),
+      quantity,
+      req.body.unit || null,
+    );
+    res.status(204).send();
+  } catch (error) {
+    console.error("Mennyiség módosítása sikertelen:", error);
+    res.status(500).json({ error: "Nem sikerült módosítani a mennyiséget" });
   }
 });
 

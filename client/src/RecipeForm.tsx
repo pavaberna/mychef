@@ -1,21 +1,9 @@
 import { useEffect, useState, type SubmitEvent } from "react";
 import { createRecipe, fetchIngredients, updateRecipe } from "./api";
-import type { CatalogIngredient, Recipe } from "./types";
-import { X } from "lucide-react";
+import { UNITS, type CatalogIngredient, type Recipe } from "./types";
+import { ImagePlus, Trash2, X } from "lucide-react";
 
-const UNITS = [
-  "g",
-  "dkg",
-  "kg",
-  "ml",
-  "dl",
-  "l",
-  "db",
-  "ek",
-  "tk",
-  "mk",
-  "csomag",
-];
+const IMAGE_ACCEPT = "image/jpeg,image/png,image/webp,image/avif,image/gif";
 
 type Row = { name: string; quantity: string; unit: string };
 
@@ -42,6 +30,8 @@ export function RecipeForm({ recipe, onSaved, onCancel }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<CatalogIngredient[]>([]);
   const [image, setImage] = useState<File | null>(null);
+  const [removeImage, setRemoveImage] = useState(false);
+  const currentImage = removeImage ? null : (recipe?.image_path ?? null);
 
   useEffect(() => {
     fetchIngredients().then(setCatalog);
@@ -77,7 +67,7 @@ export function RecipeForm({ recipe, onSaved, onCancel }: Props) {
       };
 
       if (recipe) {
-        await updateRecipe(recipe.id, input, image);
+        await updateRecipe(recipe.id, input, image, removeImage);
       } else {
         await createRecipe(input, image);
       }
@@ -96,28 +86,74 @@ export function RecipeForm({ recipe, onSaved, onCancel }: Props) {
         {recipe ? "Recept szerkesztése" : "Új recept"}
       </h2>
 
-      <input
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        placeholder="Recept neve, pl. Palacsinta"
-        required
-        className="w-full rounded-lg border border-stone-300 px-3 py-2"
-      />
-
       <label className="block">
-        <span className="text-sm text-stone-600">Kép (opcionális)</span>
+        <span className="text-sm text-stone-600">Recept neve</span>
         <input
-          type="file"
-          accept="image/*"
-          onChange={(e) => setImage(e.target.files?.[0] ?? null)}
-          className="mt-1 block w-full text-sm"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="pl. Palacsinta"
+          required
+          className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2"
         />
-        {recipe?.image_path && (
-          <span className="mt-1 block text-xs text-stone-500">
-            Ha nem választasz újat, a jelenlegi kép marad.
-          </span>
-        )}
       </label>
+
+      <div>
+        <span className="text-sm text-stone-600">Kép (opcionális)</span>
+        <label className="mt-1 flex cursor-pointer items-center gap-4 rounded-xl border-2 border-dashed border-stone-300 p-4 transition-colors hover:border-emerald-500 hover:bg-emerald-50">
+          {currentImage && !image ? (
+            <img
+              src={currentImage}
+              alt=""
+              className="h-14 w-14 shrink-0 rounded-lg object-cover"
+            />
+          ) : (
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-stone-100 text-stone-500">
+              <ImagePlus className="h-6 w-6" />
+            </span>
+          )}
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-medium text-stone-700">
+              {image
+                ? image.name
+                : currentImage
+                  ? "Másik kép választása"
+                  : "Kép tallózása"}
+            </span>
+            <span className="block text-xs text-stone-500">
+              {currentImage && !image
+                ? "Ha nem választasz újat, a jelenlegi kép marad."
+                : "JPG, PNG, WEBP, AVIF vagy GIF, legfeljebb 5 MB"}
+            </span>
+          </span>
+          {(image || currentImage) && (
+            <button
+              type="button"
+              title={image ? "Kiválasztás visszavonása" : "Kép törlése"}
+              onClick={(e) => {
+                e.preventDefault();
+                if (image) {
+                  setImage(null);
+                } else {
+                  setRemoveImage(true);
+                }
+              }}
+              className="shrink-0 rounded-lg p-2 text-stone-400 hover:bg-red-50 hover:text-red-600"
+            >
+              <Trash2 className="h-5 w-5" />
+            </button>
+          )}
+          <input
+            type="file"
+            accept={IMAGE_ACCEPT}
+            onChange={(e) => {
+              setImage(e.target.files?.[0] ?? null);
+              setRemoveImage(false);
+              e.target.value = "";
+            }}
+            className="hidden"
+          />
+        </label>
+      </div>
 
       <div className="space-y-2">
         <h3 className="font-medium text-stone-700">Hozzávalók</h3>

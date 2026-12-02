@@ -33,12 +33,21 @@ CREATE TABLE shopping_removed (
 );
 
 CREATE TABLE shopping_custom (
-    id   SERIAL PRIMARY KEY,
+    id       SERIAL PRIMARY KEY,
     name     TEXT NOT NULL,
+    quantity NUMERIC(10, 2),
+    unit     TEXT,
     position INTEGER
 );
 
 CREATE TABLE shopping_order (
     ingredient_id INTEGER PRIMARY KEY REFERENCES ingredients(id) ON DELETE CASCADE,
     position      INTEGER NOT NULL
+);
+
+CREATE TABLE shopping_adjustment (
+    ingredient_id INTEGER NOT NULL REFERENCES ingredients(id) ON DELETE CASCADE,
+    unit_group    TEXT NOT NULL,
+    amount        NUMERIC(12, 2) NOT NULL,
+    PRIMARY KEY (ingredient_id, unit_group)
 );

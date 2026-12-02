@@ -1,18 +1,23 @@
 import { pool } from "./db";
-import { sumIngredients } from "./units";
+import { sumIngredients, toBaseUnit } from "./units";
+
+const PLANNED_LINES = `SELECT ri.ingredient_id, i.name, ri.quantity, ri.unit, so.position
+  FROM meal_plan mp
+  JOIN recipe_ingredients ri ON ri.recipe_id = mp.recipe_id
+  JOIN ingredients i ON i.id = ri.ingredient_id
+  LEFT JOIN shopping_order so ON so.ingredient_id = ri.ingredient_id`;
 
 export async function getShoppingList() {
   const lines = await pool.query(
-    `SELECT ri.ingredient_id, i.name, ri.quantity, ri.unit, so.position
-      FROM meal_plan mp
-      JOIN recipe_ingredients ri ON ri.recipe_id = mp.recipe_id
-      JOIN ingredients i ON i.id = ri.ingredient_id
-      LEFT JOIN shopping_order so ON so.ingredient_id = ri.ingredient_id
-      WHERE ri.ingredient_id NOT IN (SELECT ingredient_id FROM shopping_removed)
-      ORDER BY i.name`,
+    `${PLANNED_LINES}
+     WHERE ri.ingredient_id NOT IN (SELECT ingredient_id FROM shopping_removed)
+     ORDER BY i.name`,
   );
   const custom = await pool.query(
-    "SELECT id, name, position FROM shopping_custom ORDER BY id",
+    "SELECT id, name, quantity, unit, position FROM shopping_custom ORDER BY id",
+  );
+  const adjustmentRows = await pool.query(
+    "SELECT ingredient_id, unit_group, amount FROM shopping_adjustment",
   );
   const removed = await pool.query(
     `SELECT count(DISTINCT sr.ingredient_id)::int AS count
@@ -25,7 +30,14 @@ export async function getShoppingList() {
     lines.rows.map((row) => [row.ingredient_id, row.position]),
   );
 
-  const ingredientItems = sumIngredients(lines.rows).map((item) => ({
+  const adjustments = new Map<string, number>(
+    adjustmentRows.rows.map((row) => [
+      `${row.ingredient_id}-${row.unit_group}`,
+      row.amount,
+    ]),
+  );
+
+  const ingredientItems = sumIngredients(lines.rows, adjustments).map((item) => ({
     type: "ingredient",
     id: item.ingredient_id,
     name: item.name,
@@ -38,8 +50,8 @@ export async function getShoppingList() {
     type: "custom",
     id: item.id,
     name: item.name,
-    quantity: null,
-    unit: null,
+    quantity: item.quantity,
+    unit: item.unit,
     position: item.position,
   }));
 
@@ -61,12 +73,64 @@ export async function restoreShoppingItems() {
   await pool.query("DELETE FROM shopping_removed");
 }
 
-export async function addCustomItem(name: string) {
+export async function addCustomItem(
+  name: string,
+  quantity: number | null,
+  unit: string | null,
+) {
   const result = await pool.query(
-    "INSERT INTO shopping_custom (name) VALUES ($1) RETURNING id, name",
-    [name],
+    "INSERT INTO shopping_custom (name, quantity, unit) VALUES ($1, $2, $3) RETURNING id, name, quantity, unit",
+    [name, quantity, unit],
   );
   return result.rows[0];
+}
+
+export async function updateCustomItem(
+  id: number,
+  quantity: number | null,
+  unit: string | null,
+) {
+  await pool.query(
+    "UPDATE shopping_custom SET quantity = $1, unit = $2 WHERE id = $3",
+    [quantity, unit, id],
+  );
+}
+
+export async function setIngredientQuantity(
+  ingredientId: number,
+  quantity: number,
+  unit: string | null,
+) {
+  const lines = await pool.query(
+    `${PLANNED_LINES} WHERE ri.ingredient_id = $1`,
+    [ingredientId],
+  );
+  const wanted = toBaseUnit(quantity, unit);
+
+  let calculated = 0;
+  for (const line of lines.rows) {
+    if (line.quantity === null) continue;
+    const base = toBaseUnit(line.quantity, line.unit);
+    if (base.group === wanted.group) calculated += base.amount;
+  }
+
+  await pool.query(
+    `INSERT INTO shopping_adjustment (ingredient_id, unit_group, amount)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (ingredient_id, unit_group) DO UPDATE SET amount = EXCLUDED.amount`,
+    [ingredientId, wanted.group, wanted.amount - calculated],
+  );
+}
+
+export async function cleanUpAdjustments() {
+  await pool.query(
+    `DELETE FROM shopping_adjustment
+     WHERE ingredient_id NOT IN (
+       SELECT ri.ingredient_id
+       FROM meal_plan mp
+       JOIN recipe_ingredients ri ON ri.recipe_id = mp.recipe_id
+     )`,
+  );
 }
 
 export async function deleteCustomItem(id: number) {

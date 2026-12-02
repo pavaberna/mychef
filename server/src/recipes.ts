@@ -87,6 +87,7 @@ export async function updateRecipe(
   description: string | null,
   ingredients: RecipeIngredientInput[],
   imagePath: string | null,
+  removeImage: boolean,
 ) {
   const client = await pool.connect();
 
@@ -103,8 +104,11 @@ export async function updateRecipe(
     }
 
     await client.query(
-      "UPDATE recipes SET name = $1, description = $2, image_path = COALESCE($3, image_path) WHERE id = $4",
-      [name, description, imagePath, id],
+      `UPDATE recipes
+       SET name = $1, description = $2,
+           image_path = CASE WHEN $5 THEN NULL ELSE COALESCE($3, image_path) END
+       WHERE id = $4`,
+      [name, description, imagePath, id, removeImage],
     );
     await client.query("DELETE FROM recipe_ingredients WHERE recipe_id = $1", [
       id,

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ChefHat } from "lucide-react";
 import {
   addToMealPlan,
   fetchMealPlan,
@@ -12,18 +13,19 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { RecipeCard } from "./RecipeCard";
 import { RecipeForm } from "./RecipeForm";
 import { MealPlanner } from "./MealPlanner";
+import { ShoppingTrip } from "./ShoppingTrip";
 import type { MealPlanEntry, Recipe, ShoppingListData } from "./types";
 
-function tabClass(active: boolean) {
-  return `rounded-lg px-4 py-1.5 text-sm font-medium transition-colors ${
+function navClass(active: boolean) {
+  return `border-b-2 py-1 font-medium transition-colors ${
     active
-      ? "bg-white text-stone-800 shadow"
-      : "text-stone-500 hover:text-stone-800"
+      ? "border-emerald-600 text-emerald-700"
+      : "border-transparent text-stone-500 hover:text-stone-800"
   }`;
 }
 
 function App() {
-  const [view, setView] = useState<"recipes" | "menu">("recipes");
+  const [view, setView] = useState<"recipes" | "menu" | "shopping">("recipes");
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [formOpen, setFormOpen] = useState(false);
   const [editingRecipe, setEditingRecipe] = useState<Recipe | null>(null);
@@ -89,65 +91,81 @@ function App() {
   }
 
   return (
-    <main className="min-h-screen bg-stone-50 p-6">
-      <div className="mx-auto max-w-6xl">
-        <header className="mb-6 flex items-center justify-between">
-          <h1 className="text-3xl font-bold text-stone-800">MyChef</h1>
+    <div className="min-h-screen bg-stone-50">
+      <header className="border-b border-stone-200 bg-white shadow-sm">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-10 px-6 py-4">
+          <h1 className="flex items-center gap-2 text-2xl font-bold text-stone-800">
+            <ChefHat className="h-7 w-7 text-emerald-600" />
+            MyChef
+          </h1>
+
+          <nav className="flex gap-6">
+            <button
+              onClick={() => setView("recipes")}
+              className={navClass(view === "recipes")}
+            >
+              Receptjeim
+            </button>
+            <button
+              onClick={() => setView("menu")}
+              className={navClass(view === "menu")}
+            >
+              Menütervező
+            </button>
+            <button
+              onClick={() => setView("shopping")}
+              className={navClass(view === "shopping")}
+            >
+              Bevásárlólista
+            </button>
+          </nav>
+
           <button
             onClick={openNewForm}
-            className="rounded-lg bg-emerald-600 px-4 py-2 text-white hover:bg-emerald-700"
+            className="ml-auto rounded-lg bg-emerald-600 px-4 py-2 text-white hover:bg-emerald-700"
           >
             + Új recept
           </button>
-        </header>
-
-        <nav className="mb-6 inline-flex rounded-xl bg-stone-200 p-1">
-          <button
-            onClick={() => setView("recipes")}
-            className={tabClass(view === "recipes")}
-          >
-            Receptek
-          </button>
-          <button
-            onClick={() => setView("menu")}
-            className={tabClass(view === "menu")}
-          >
-            Heti menü
-          </button>
-        </nav>
-
-        <div className="grid items-start gap-6 lg:grid-cols-[1fr_320px]">
-          {view === "menu" ? (
-            <MealPlanner
-              recipes={recipes}
-              mealPlan={mealPlan}
-              onChanged={loadMealPlan}
-            />
-          ) : recipes.length === 0 ? (
-            <button
-              onClick={openNewForm}
-              className="w-full rounded-2xl border-2 border-dashed border-stone-300 p-12 text-stone-500 hover:border-emerald-500 hover:text-emerald-600"
-            >
-              Még nincs recepted. Kattints ide, és add hozzá az elsőt!
-            </button>
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {recipes.map((recipe) => (
-                <RecipeCard
-                  key={recipe.id}
-                  recipe={recipe}
-                  selected={selectedIds.includes(recipe.id)}
-                  onToggle={() => toggleRecipe(recipe.id)}
-                  onEdit={() => openEditForm(recipe)}
-                  onDelete={() => handleDelete(recipe)}
-                />
-              ))}
-            </div>
-          )}
-
-          <ShoppingList list={shoppingList} onChanged={loadShoppingList} />
         </div>
-      </div>
+      </header>
+
+      <main className="mx-auto max-w-7xl p-6">
+        {view === "shopping" ? (
+          <ShoppingTrip list={shoppingList} />
+        ) : view === "menu" ? (
+          <MealPlanner
+            recipes={recipes}
+            mealPlan={mealPlan}
+            onChanged={loadMealPlan}
+          />
+        ) : (
+          <div className="grid items-start gap-6 lg:grid-cols-[1fr_400px]">
+            {recipes.length === 0 ? (
+              <button
+                onClick={openNewForm}
+                className="w-full rounded-2xl border-2 border-dashed border-stone-300 p-12 text-stone-500 hover:border-emerald-500 hover:text-emerald-600"
+              >
+                Még nincs recepted. Kattints ide, és add hozzá az elsőt!
+              </button>
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                {recipes.map((recipe) => (
+                  <RecipeCard
+                    key={recipe.id}
+                    recipe={recipe}
+                    selected={selectedIds.includes(recipe.id)}
+                    onToggle={() => toggleRecipe(recipe.id)}
+                    onEdit={() => openEditForm(recipe)}
+                    onDelete={() => handleDelete(recipe)}
+                  />
+                ))}
+              </div>
+            )}
+
+            <ShoppingList list={shoppingList} onChanged={loadShoppingList} />
+          </div>
+        )}
+      </main>
 
       {formOpen && (
         <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4">
@@ -174,7 +192,7 @@ function App() {
           onCancel={() => setRecipeToDelete(null)}
         />
       )}
-    </main>
+    </div>
   );
 }
 
