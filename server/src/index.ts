@@ -10,7 +10,12 @@ import {
   updateRecipe,
 } from "./recipes";
 import multer from "multer";
-import { addToMealPlan, getMealPlan, removeFromMealPlan } from "./mealPlan";
+import {
+  addToMealPlan,
+  getMealPlan,
+  removeFromMealPlan,
+  setMealPlanDate,
+} from "./mealPlan";
 import {
   addCustomItem,
   deleteCustomItem,
@@ -180,6 +185,19 @@ app.delete("/api/meal-plan/:recipeId", async (req, res) => {
   } catch (error) {
     console.error("Menüből törlés sikertelen:", error);
     res.status(500).json({ error: "Nem sikerült törölni a menüből" });
+  }
+});
+
+app.put("/api/meal-plan/:recipeId", async (req, res) => {
+  try {
+    await setMealPlanDate(
+      Number(req.params.recipeId),
+      req.body.planDate ?? null,
+    );
+    res.status(204).send();
+  } catch (error) {
+    console.error("Nap mentése sikertelen:", error);
+    res.status(500).json({ error: "Nem sikerült menteni a napot" });
   }
 });
 

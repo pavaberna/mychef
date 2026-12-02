@@ -182,3 +182,18 @@ export async function saveShoppingOrder(items: ShoppingItem[]): Promise<void> {
     throw new Error(`A sorrend mentése nem sikerült (${response.status}).`);
   }
 }
+
+export async function setMealPlanDate(
+  recipeId: number,
+  planDate: string | null,
+): Promise<void> {
+  const response = await fetch(`/api/meal-plan/${recipeId}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ planDate }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`A nap mentése nem sikerült (${response.status}).`);
+  }
+}

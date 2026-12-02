@@ -11,9 +11,19 @@ import { ShoppingList } from "./ShoppingList";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { RecipeCard } from "./RecipeCard";
 import { RecipeForm } from "./RecipeForm";
+import { MealPlanner } from "./MealPlanner";
 import type { MealPlanEntry, Recipe, ShoppingListData } from "./types";
 
+function tabClass(active: boolean) {
+  return `rounded-lg px-4 py-1.5 text-sm font-medium transition-colors ${
+    active
+      ? "bg-white text-stone-800 shadow"
+      : "text-stone-500 hover:text-stone-800"
+  }`;
+}
+
 function App() {
+  const [view, setView] = useState<"recipes" | "menu">("recipes");
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [formOpen, setFormOpen] = useState(false);
   const [editingRecipe, setEditingRecipe] = useState<Recipe | null>(null);
@@ -91,15 +101,36 @@ function App() {
           </button>
         </header>
 
-        {recipes.length === 0 ? (
+        <nav className="mb-6 inline-flex rounded-xl bg-stone-200 p-1">
           <button
-            onClick={openNewForm}
-            className="w-full rounded-2xl border-2 border-dashed border-stone-300 p-12 text-stone-500 hover:border-emerald-500 hover:text-emerald-600"
+            onClick={() => setView("recipes")}
+            className={tabClass(view === "recipes")}
           >
-            Még nincs recepted. Kattints ide, és add hozzá az elsőt!
+            Receptek
           </button>
-        ) : (
-          <div className="grid items-start gap-6 lg:grid-cols-[1fr_320px]">
+          <button
+            onClick={() => setView("menu")}
+            className={tabClass(view === "menu")}
+          >
+            Heti menü
+          </button>
+        </nav>
+
+        <div className="grid items-start gap-6 lg:grid-cols-[1fr_320px]">
+          {view === "menu" ? (
+            <MealPlanner
+              recipes={recipes}
+              mealPlan={mealPlan}
+              onChanged={loadMealPlan}
+            />
+          ) : recipes.length === 0 ? (
+            <button
+              onClick={openNewForm}
+              className="w-full rounded-2xl border-2 border-dashed border-stone-300 p-12 text-stone-500 hover:border-emerald-500 hover:text-emerald-600"
+            >
+              Még nincs recepted. Kattints ide, és add hozzá az elsőt!
+            </button>
+          ) : (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {recipes.map((recipe) => (
                 <RecipeCard
@@ -112,10 +143,10 @@ function App() {
                 />
               ))}
             </div>
+          )}
 
-            <ShoppingList list={shoppingList} onChanged={loadShoppingList} />
-          </div>
-        )}
+          <ShoppingList list={shoppingList} onChanged={loadShoppingList} />
+        </div>
       </div>
 
       {formOpen && (

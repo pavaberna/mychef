@@ -17,3 +17,13 @@ export async function addToMealPlan(recipeId: number) {
 export async function removeFromMealPlan(recipeId: number) {
   await pool.query("DELETE FROM meal_plan WHERE recipe_id = $1", [recipeId]);
 }
+
+export async function setMealPlanDate(
+  recipeId: number,
+  planDate: string | null,
+) {
+  await pool.query("UPDATE meal_plan SET plan_date = $1 WHERE recipe_id = $2", [
+    planDate,
+    recipeId,
+  ]);
+}
