@@ -1,7 +1,8 @@
 import { useEffect, useState, type SubmitEvent } from "react";
-import { createRecipe, fetchIngredients, updateRecipe } from "./api";
-import { UNITS, type CatalogIngredient, type Recipe } from "./types";
+import { createRecipe, fetchIngredients, updateRecipe, useUnits } from "./api";
+import { type CatalogIngredient, type Recipe } from "./types";
 import { ImagePlus, Trash2, X } from "lucide-react";
+import { UnitSelect } from "./UnitSelect";
 
 const IMAGE_ACCEPT = "image/jpeg,image/png,image/webp,image/avif,image/gif";
 
@@ -18,6 +19,7 @@ type Props = {
 export function RecipeForm({ recipe, onSaved, onCancel }: Props) {
   const [name, setName] = useState(recipe?.name ?? "");
   const [description, setDescription] = useState(recipe?.description ?? "");
+  const [sourceUrl, setSourceUrl] = useState(recipe?.source_url ?? "");
   const [rows, setRows] = useState<Row[]>(
     recipe && recipe.ingredients.length > 0
       ? recipe.ingredients.map((ing) => ({
@@ -32,6 +34,7 @@ export function RecipeForm({ recipe, onSaved, onCancel }: Props) {
   const [image, setImage] = useState<File | null>(null);
   const [removeImage, setRemoveImage] = useState(false);
   const currentImage = removeImage ? null : (recipe?.image_path ?? null);
+  const unitList = useUnits();
 
   useEffect(() => {
     fetchIngredients().then(setCatalog);
@@ -59,6 +62,7 @@ export function RecipeForm({ recipe, onSaved, onCancel }: Props) {
       const input = {
         name,
         description,
+        sourceUrl,
         ingredients: rows.map((row) => ({
           name: row.name,
           quantity: row.quantity === "" ? null : Number(row.quantity),
@@ -174,20 +178,14 @@ export function RecipeForm({ recipe, onSaved, onCancel }: Props) {
               value={row.quantity}
               onChange={(e) => updateRow(index, "quantity", e.target.value)}
               placeholder="Mennyiség"
-              className="w-20 rounded-lg border border-stone-300 px-2 py-2 sm:w-28 sm:px-3"
+              className="w-24 rounded-lg border border-stone-300 px-2 py-2 sm:w-32 sm:px-3"
             />
-            <select
+            <UnitSelect
               value={row.unit}
-              onChange={(e) => updateRow(index, "unit", e.target.value)}
-              className="w-20 rounded-lg border border-stone-300 px-2 py-2 sm:w-24 sm:px-3"
-            >
-              <option value="">–</option>
-              {UNITS.map((unit) => (
-                <option key={unit} value={unit}>
-                  {unit}
-                </option>
-              ))}
-            </select>
+              unitList={unitList}
+              onChange={(unit) => updateRow(index, "unit", unit)}
+              className="w-24 rounded-lg border border-stone-300 px-2 py-2 sm:w-32 sm:px-3"
+            />
             <button
               type="button"
               onClick={() => removeRow(index)}
@@ -213,6 +211,19 @@ export function RecipeForm({ recipe, onSaved, onCancel }: Props) {
           + Új sor
         </button>
       </div>
+
+      <label className="block">
+        <span className="text-sm text-stone-600">
+          Recept linkje (opcionális)
+        </span>
+        <input
+          type="url"
+          value={sourceUrl}
+          onChange={(e) => setSourceUrl(e.target.value)}
+          placeholder="https://streetkitchen.hu/..."
+          className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2"
+        />
+      </label>
 
       <label className="block">
         <span className="text-sm text-stone-600">

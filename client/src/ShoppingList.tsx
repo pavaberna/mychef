@@ -23,19 +23,16 @@ import {
   restoreShoppingItems,
   saveShoppingOrder,
   updateShoppingQuantity,
+  useUnits,
 } from "./api";
-import {
-  UNITS,
-  itemKey,
-  type ShoppingItem,
-  type ShoppingListData,
-} from "./types";
+import { itemKey, type ShoppingItem, type ShoppingListData } from "./types";
+import { UnitSelect } from "./UnitSelect";
 
 const MASS_UNITS = ["g", "dkg", "kg"];
 const VOLUME_UNITS = ["ml", "dl", "l"];
 
-function unitOptions(item: ShoppingItem) {
-  if (item.type === "custom") return ["", ...UNITS];
+function unitOptions(item: ShoppingItem, units: string[]) {
+  if (item.type === "custom") return ["", ...units];
   if (MASS_UNITS.includes(item.unit ?? "")) return MASS_UNITS;
   if (VOLUME_UNITS.includes(item.unit ?? "")) return VOLUME_UNITS;
   return [item.unit ?? ""];
@@ -89,6 +86,7 @@ export function ShoppingList({ list, onChanged }: Props) {
   const [newUnit, setNewUnit] = useState("");
   const [draft, setDraft] = useState<ShoppingItem[] | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
+  const unitList = useUnits();
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
     useSensor(TouchSensor, {
@@ -238,7 +236,7 @@ export function ShoppingList({ list, onChanged }: Props) {
                         }
                         className="rounded-md border border-stone-300 px-1 py-0.5 text-sm"
                       >
-                        {unitOptions(item).map((unit) => (
+                        {unitOptions(item, unitList.units).map((unit) => (
                           <option key={unit} value={unit}>
                             {unit || "–"}
                           </option>
@@ -327,18 +325,12 @@ export function ShoppingList({ list, onChanged }: Props) {
             placeholder="Menny."
             className="min-w-0 flex-1 rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-sm"
           />
-          <select
+          <UnitSelect
             value={newUnit}
-            onChange={(e) => setNewUnit(e.target.value)}
+            unitList={unitList}
+            onChange={setNewUnit}
             className="min-w-0 flex-1 rounded-lg border border-stone-200 bg-stone-50 px-2 py-2 text-sm"
-          >
-            <option value="">–</option>
-            {UNITS.map((unit) => (
-              <option key={unit} value={unit}>
-                {unit}
-              </option>
-            ))}
-          </select>
+          />
           <button
             type="submit"
             className="flex-1 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-800"

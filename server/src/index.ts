@@ -34,6 +34,18 @@ function parseQuantity(value: unknown) {
   return Number.isFinite(quantity) && quantity >= 0 ? quantity : undefined;
 }
 
+function parseUrl(value: unknown) {
+  if (typeof value !== "string" || !value.trim()) return null;
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === "http:" || url.protocol === "https:"
+      ? url.href
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 const app = express();
 app.use(express.json());
 
@@ -108,9 +120,14 @@ app.post("/api/recipes", uploadImage, async (req, res) => {
     typeof req.body.description === "string" ? req.body.description.trim() : "";
   const ingredients = JSON.parse(req.body.ingredients ?? "[]");
   const imagePath = req.file ? `/uploads/${req.file.filename}` : null;
+  const sourceUrl = parseUrl(req.body.sourceUrl);
 
   if (!name) {
     res.status(400).json({ error: "A recept neve kötelező" });
+    return;
+  }
+  if (sourceUrl === undefined) {
+    res.status(400).json({ error: "Hibás link (http:// vagy https://)" });
     return;
   }
 
@@ -120,6 +137,7 @@ app.post("/api/recipes", uploadImage, async (req, res) => {
       description || null,
       ingredients,
       imagePath,
+      sourceUrl,
     );
     res.status(201).json(recipe);
   } catch (error) {
@@ -135,9 +153,14 @@ app.put("/api/recipes/:id", uploadImage, async (req, res) => {
   const ingredients = JSON.parse(req.body.ingredients ?? "[]");
   const imagePath = req.file ? `/uploads/${req.file.filename}` : null;
   const removeImage = req.body.removeImage === "true";
+  const sourceUrl = parseUrl(req.body.sourceUrl);
 
   if (!name) {
     res.status(400).json({ error: "A recept neve kötelező" });
+    return;
+  }
+  if (sourceUrl === undefined) {
+    res.status(400).json({ error: "Hibás link (http:// vagy https://)" });
     return;
   }
 
@@ -149,6 +172,7 @@ app.put("/api/recipes/:id", uploadImage, async (req, res) => {
       ingredients,
       imagePath,
       removeImage,
+      sourceUrl,
     );
 
     if (!result) {
@@ -199,6 +223,74 @@ app.get("/api/ingredients", async (_req, res) => {
   } catch (error) {
     console.error("Hozzávalók lekérése sikertelen:", error);
     res.status(500).json({ error: "Nem sikerült lekérni a hozzávalókat" });
+  }
+});
+
+app.get("/api/units", async (_req, res) => {
+  try {
+    const result = await pool.query(
+      "SELECT name FROM custom_units ORDER BY name",
+    );
+    res.json(result.rows.map((row) => row.name));
+  } catch (error) {
+    console.error("Mértékegységek lekérése sikertelen:", error);
+    res.status(500).json({ error: "Nem sikerült lekérni a mértékegységeket" });
+  }
+});
+
+app.post("/api/units", async (req, res) => {
+  const name = String(req.body.name ?? "").trim().toLowerCase();
+  if (!name || name.length > 20) {
+    res.status(400).json({ error: "A mértékegység neve 1–20 karakter lehet" });
+    return;
+  }
+  try {
+    await pool.query(
+      "INSERT INTO custom_units (name) VALUES ($1) ON CONFLICT DO NOTHING",
+      [name],
+    );
+    res.status(201).json(name);
+  } catch (error) {
+    console.error("Mértékegység mentése sikertelen:", error);
+    res.status(500).json({ error: "Nem sikerült menteni a mértékegységet" });
+  }
+});
+
+app.delete("/api/units/:name", async (req, res) => {
+  const name = req.params.name;
+  try {
+    const recipes = await pool.query(
+      `SELECT DISTINCT r.name
+       FROM recipe_ingredients ri
+       JOIN recipes r ON r.id = ri.recipe_id
+       WHERE ri.unit = $1
+       ORDER BY r.name`,
+      [name],
+    );
+    if (recipes.rows.length > 0) {
+      const names = recipes.rows.map((row) => row.name).join(", ");
+      res
+        .status(409)
+        .json({ error: `Nem törölhető, ezek a receptek használják: ${names}` });
+      return;
+    }
+
+    const onList = await pool.query(
+      "SELECT 1 FROM shopping_custom WHERE unit = $1 LIMIT 1",
+      [name],
+    );
+    if (onList.rows.length > 0) {
+      res.status(409).json({
+        error: "Nem törölhető, a bevásárlólistán van ilyen egységű tétel",
+      });
+      return;
+    }
+
+    await pool.query("DELETE FROM custom_units WHERE name = $1", [name]);
+    res.status(204).send();
+  } catch (error) {
+    console.error("Mértékegység törlése sikertelen:", error);
+    res.status(500).json({ error: "Nem sikerült törölni a mértékegységet" });
   }
 });
 

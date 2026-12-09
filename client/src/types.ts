@@ -25,6 +25,9 @@ export type Recipe = {
   name: string;
   description: string | null;
   image_path: string | null;
+  source_url: string | null;
+  preview_title: string | null;
+  preview_image: string | null;
   created_at: string;
   ingredients: RecipeIngredient[];
 };
@@ -32,6 +35,7 @@ export type Recipe = {
 export type NewRecipeInput = {
   name: string;
   description: string;
+  sourceUrl: string;
   ingredients: {
     name: string;
     quantity: number | null;

@@ -1,6 +1,13 @@
 import { useState } from "react";
 import type { Recipe } from "./types";
-import { Check, Pencil, Plus, RotateCw, Trash2 } from "lucide-react";
+import {
+  Check,
+  ExternalLink,
+  Pencil,
+  Plus,
+  RotateCw,
+  Trash2,
+} from "lucide-react";
 
 type Props = {
   recipe: Recipe;
@@ -128,15 +135,42 @@ export function RecipeCard({
             ))}
           </ul>
 
+          {(recipe.description || recipe.source_url) && (
+            <h4 className="mt-3 text-sm font-medium text-stone-500">Leírás</h4>
+          )}
+
+          {recipe.source_url && (
+            <a
+              href={recipe.source_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              className="mt-1 block overflow-hidden rounded-xl ring-1 ring-stone-200 transition-colors hover:bg-stone-50"
+            >
+              {recipe.preview_image && (
+                <img
+                  src={recipe.preview_image}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  className="h-28 w-full object-cover"
+                />
+              )}
+              <div className="p-2.5">
+                <p className="line-clamp-2 text-sm font-medium text-stone-800">
+                  {recipe.preview_title ?? recipe.source_url}
+                </p>
+                <p className="mt-0.5 flex items-center gap-1 text-xs text-stone-500">
+                  {new URL(recipe.source_url).hostname.replace(/^www\./, "")}
+                  <ExternalLink className="h-3 w-3" />
+                </p>
+              </div>
+            </a>
+          )}
+
           {recipe.description && (
-            <>
-              <h4 className="mt-3 text-sm font-medium text-stone-500">
-                Leírás
-              </h4>
-              <p className="mt-1 whitespace-pre-line text-sm text-stone-700">
-                {recipe.description}
-              </p>
-            </>
+            <p className="mt-2 whitespace-pre-line text-sm text-stone-700">
+              {recipe.description}
+            </p>
           )}
         </div>
       </div>

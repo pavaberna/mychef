@@ -3,6 +3,9 @@ CREATE TABLE recipes (
     name       TEXT NOT NULL,
     description TEXT,
     image_path TEXT,
+    source_url TEXT,
+    preview_title TEXT,
+    preview_image TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -43,6 +46,10 @@ CREATE TABLE shopping_custom (
 CREATE TABLE shopping_order (
     ingredient_id INTEGER PRIMARY KEY REFERENCES ingredients(id) ON DELETE CASCADE,
     position      INTEGER NOT NULL
+);
+
+CREATE TABLE custom_units (
+    name TEXT PRIMARY KEY
 );
 
 CREATE TABLE shopping_adjustment (

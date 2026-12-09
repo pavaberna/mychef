@@ -1,10 +1,12 @@
-import type {
-  CatalogIngredient,
-  MealPlanEntry,
-  NewRecipeInput,
-  Recipe,
-  ShoppingItem,
-  ShoppingListData,
+import { useEffect, useState } from "react";
+import {
+  UNITS,
+  type CatalogIngredient,
+  type MealPlanEntry,
+  type NewRecipeInput,
+  type Recipe,
+  type ShoppingItem,
+  type ShoppingListData,
 } from "./types";
 
 export async function fetchRecipes(): Promise<Recipe[]> {
@@ -25,6 +27,7 @@ function toFormData(
   const formData = new FormData();
   formData.append("name", input.name);
   formData.append("description", input.description);
+  formData.append("sourceUrl", input.sourceUrl);
   formData.append("ingredients", JSON.stringify(input.ingredients));
   if (image) formData.append("image", image);
   if (removeImage) formData.append("removeImage", "true");
@@ -151,6 +154,71 @@ export async function restoreShoppingItems(): Promise<void> {
   if (!response.ok) {
     throw new Error(`A visszaállítás nem sikerült (${response.status}).`);
   }
+}
+
+export async function fetchUnits(): Promise<string[]> {
+  const response = await fetch("/api/units");
+
+  if (!response.ok) {
+    throw new Error(
+      `A mértékegységek lekérése nem sikerült (${response.status}).`,
+    );
+  }
+
+  return (await response.json()) as string[];
+}
+
+export async function addUnit(name: string): Promise<string> {
+  const response = await fetch("/api/units", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+
+  if (!response.ok) {
+    throw new Error(
+      `A mértékegység mentése nem sikerült (${response.status}).`,
+    );
+  }
+
+  return (await response.json()) as string;
+}
+
+export async function deleteUnit(name: string): Promise<void> {
+  const response = await fetch(`/api/units/${encodeURIComponent(name)}`, {
+    method: "DELETE",
+  });
+
+  if (!response.ok) {
+    const errorData = (await response.json().catch(() => null)) as {
+      error?: string;
+    } | null;
+
+    throw new Error(
+      errorData?.error ??
+        `A mértékegység törlése nem sikerült (${response.status}).`,
+    );
+  }
+}
+
+export function useUnits() {
+  const [custom, setCustom] = useState<string[]>([]);
+
+  useEffect(() => {
+    fetchUnits().then(setCustom);
+  }, []);
+
+  const units = [...UNITS, ...custom.filter((unit) => !UNITS.includes(unit))];
+
+  function add(unit: string) {
+    if (!units.includes(unit)) setCustom([...custom, unit]);
+  }
+
+  function remove(unit: string) {
+    setCustom(custom.filter((item) => item !== unit));
+  }
+
+  return { units, custom, add, remove };
 }
 
 export async function addCustomItem(
