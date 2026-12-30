@@ -15,7 +15,7 @@ import { formatQuantity, parseQuantity } from "./text";
 import { UnitSelect } from "./UnitSelect";
 
 const IMAGE_ACCEPT = "image/jpeg,image/png,image/webp,image/avif,image/gif";
-const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
+const MAX_IMAGE_SIZE = 25 * 1024 * 1024;
 
 type Row = { name: string; quantity: string; unit: string };
 
@@ -110,7 +110,7 @@ export function RecipeForm({ recipe, onSaved, onCancel }: Props) {
   function chooseImage(file: File | null) {
     if (!file) return;
     if (file.size > MAX_IMAGE_SIZE) {
-      setError("A kép legfeljebb 5 MB lehet");
+      setError("A kép legfeljebb 25 MB lehet");
       return;
     }
     setError(null);
@@ -170,7 +170,7 @@ export function RecipeForm({ recipe, onSaved, onCancel }: Props) {
               <span className="block text-xs text-stone-500">
                 {currentImage && !image
                   ? "Ha nem választasz újat, a jelenlegi kép marad."
-                  : "JPG, PNG, WEBP, AVIF vagy GIF, legfeljebb 5 MB"}
+                  : "JPG, PNG, WEBP, AVIF vagy GIF, legfeljebb 25 MB"}
               </span>
             </span>
             {(image || currentImage) && (

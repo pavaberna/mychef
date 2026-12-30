@@ -1,9 +1,10 @@
 import { Router, type Response } from "express";
 import { rateLimit } from "express-rate-limit";
 import type { PoolClient } from "pg";
-import { authDb } from "./db";
+import { authDb, householdDb } from "./db";
 import { emailKey } from "./email";
 import { HttpError } from "./errors";
+import { IMAGE_QUOTA, getImageUsage } from "./recipes";
 import type { User } from "./users";
 import { parseEmail, parseHouseholdName, parseId } from "./validation";
 
@@ -87,7 +88,7 @@ export function householdRoutes() {
 
   router.get("/", async (_req, res) => {
     const { householdId } = currentUser(res);
-    const [household, members] = await Promise.all([
+    const [household, members, imagesUsed] = await Promise.all([
       authDb.query(
         `SELECT name, invite_limit AS "inviteLimit" FROM households
          WHERE id = $1`,
@@ -100,8 +101,14 @@ export function householdRoutes() {
          ORDER BY is_owner DESC, id`,
         [householdId],
       ),
+      getImageUsage(householdDb(householdId)),
     ]);
-    res.json({ ...household.rows[0], members: members.rows });
+    res.json({
+      ...household.rows[0],
+      members: members.rows,
+      imagesUsed,
+      imageQuota: IMAGE_QUOTA,
+    });
   });
 
   router.put("/", async (req, res) => {

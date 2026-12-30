@@ -5,6 +5,7 @@ import { formatDate, toDateString } from "./dates";
 import { HouseholdPicker } from "./HouseholdPicker";
 import { Modal } from "./Modal";
 import { CARD, DANGER, FIELD, PRIMARY, SMALL } from "./styles";
+import { formatMegabytes } from "./text";
 import type {
   AccessRequest,
   AdminOverview,
@@ -209,7 +210,8 @@ export function AdminPage({ onError, onRequestsChanged }: Props) {
                 {household.name}
               </h3>
               <p className="text-sm text-stone-500">
-                {household.recipeCount} recept
+                {household.recipeCount} recept, képek:{" "}
+                {formatMegabytes(household.imagesUsed)}
                 {!household.setupDone && ", a kezelője még nem nevezte el"}
               </p>
             </div>

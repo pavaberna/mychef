@@ -1,5 +1,6 @@
 import { createApp } from "./app";
 import { readConfig } from "./config";
+import { convertOldImages } from "./convertImages";
 import { port } from "./db";
 import { createGoogleVerifier } from "./google";
 import { migrate } from "./migrate";
@@ -16,6 +17,10 @@ async function start() {
   });
   app.listen(port, "0.0.0.0", () => {
     console.log(`Szerver fut: http://localhost:${port}`);
+  });
+  // A háttérben, az indulást nem tartja fel.
+  convertOldImages().catch((error) => {
+    console.error("A régi képek átalakítása nem sikerült:", error);
   });
 }
 

@@ -14,6 +14,7 @@ import {
   insertMember,
   lockHousehold,
 } from "./households";
+import { getImageUsage } from "./recipes";
 import { deleteImage } from "./uploads";
 import { SESSION_DAYS, signOutEverywhere, type User } from "./users";
 import {
@@ -73,6 +74,7 @@ async function getOverview() {
       households.rows.map(async (household) => ({
         ...household,
         recipeCount: await countRecipes(household.id),
+        imagesUsed: await getImageUsage(householdDb(household.id)),
         users: users.rows.filter((user) => user.householdId === household.id),
       })),
     ),

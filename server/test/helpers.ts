@@ -155,6 +155,7 @@ export async function startTestApp() {
     requestAs,
     request: (method: string, route: string, body?: unknown) =>
       requestAs(1, method, route, body),
+    uploadsDir,
     uploadedFiles: () => fs.readdirSync(uploadsDir),
     async stop() {
       listener.closeAllConnections();
@@ -194,7 +195,7 @@ export function recipeForm(
     ingredients?: FormIngredient[] | string;
     removeImage?: boolean;
   },
-  image?: { type: string; bytes: number },
+  image?: { type: string; data: Uint8Array<ArrayBuffer> },
 ) {
   const form = new FormData();
   if (fields.name !== undefined) form.append("name", fields.name);
@@ -208,13 +209,18 @@ export function recipeForm(
       : JSON.stringify(fields.ingredients ?? []),
   );
   if (image) {
-    form.append(
-      "image",
-      new Blob([new Uint8Array(image.bytes)], { type: image.type }),
-      "kep",
-    );
+    form.append("image", new Blob([image.data], { type: image.type }), "kep");
   }
   return form;
 }
 
-export const PNG = { type: "image/png", bytes: 100 };
+// Egy valódi, 1x1 képpontos kép.
+export const PNG = {
+  type: "image/png",
+  data: Uint8Array.from(
+    Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      "base64",
+    ),
+  ),
+};

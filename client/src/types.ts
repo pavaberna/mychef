@@ -101,6 +101,7 @@ export type Household = {
   id: number;
   name: string;
   recipeCount: number;
+  imagesUsed: number;
   // Ennyi embert vehet fel a kezelője maga mellé.
   inviteLimit: number;
   // Elnevezte-e már a kezelője az első belépéskor.
@@ -137,4 +138,7 @@ export type MyHousehold = {
   name: string;
   inviteLimit: number;
   members: Member[];
+  // A képek által foglalt és az összes hely, bájtban.
+  imagesUsed: number;
+  imageQuota: number;
 };

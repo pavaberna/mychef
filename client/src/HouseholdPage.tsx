@@ -2,6 +2,7 @@ import { useState } from "react";
 import { renameHousehold } from "./api";
 import { MemberList } from "./MemberList";
 import { CARD, FIELD, PRIMARY, SMALL } from "./styles";
+import { formatMegabytes } from "./text";
 import type { User } from "./types";
 import { useHousehold } from "./useHousehold";
 
@@ -100,6 +101,19 @@ export function HouseholdPage({ user, onError }: Props) {
             run={run}
           />
         </div>
+      </section>
+      <section className={CARD} aria-label="Képek tárhelye">
+        <h3 className="font-semibold text-stone-900">Képek tárhelye</h3>
+        <progress
+          aria-label="Foglalt tárhely"
+          max={household.imageQuota}
+          value={household.imagesUsed}
+          className="mt-3 h-2 w-full accent-emerald-700"
+        />
+        <p className="mt-1 text-sm text-stone-500">
+          Foglalt: {formatMegabytes(household.imagesUsed)}, összesen:{" "}
+          {formatMegabytes(household.imageQuota)}
+        </p>
       </section>
     </div>
   );

@@ -1,50 +1,35 @@
 import type { PoolClient } from "pg";
 import type { Db } from "./db";
 import { HttpError } from "./errors";
+import { fetchPreview, type Preview } from "./linkPreview";
+import type { SavedImage } from "./uploads";
 import type { RecipeIngredientInput, RecipeInput } from "./validation";
 
-type Preview = { title: string | null; image: string | null };
+// Háztartásonként ennyi hely van a képeknek. Egy átalakított kép nagyjából
+// 0,2-0,4 MB, így ez legalább ezer fényképes receptre elég.
+export const IMAGE_QUOTA = 500 * 1024 * 1024;
 
-function decodeHtml(text: string) {
-  return text
-    .replace(/&quot;/g, '"')
-    .replace(/&#0?39;|&apos;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&amp;/g, "&")
-    .trim();
+export async function getImageUsage(db: Db) {
+  const result = await db.query(
+    "SELECT coalesce(sum(image_bytes), 0)::float8 AS used FROM recipes",
+  );
+  return result.rows[0].used as number;
 }
 
-function readMeta(html: string, property: string) {
-  for (const tag of html.match(/<meta[^>]+>/gi) ?? []) {
-    const key = tag.match(/(?:property|name)=["']([^"']+)["']/i)?.[1];
-    if (key?.toLowerCase() !== property) continue;
-    const content = tag.match(/content=(["'])(.*?)\1/i)?.[2];
-    if (content) return decodeHtml(content);
-  }
-  return null;
-}
-
-async function fetchPreview(url: string | null): Promise<Preview> {
-  if (!url) return { title: null, image: null };
-  try {
-    const response = await fetch(url, {
-      signal: AbortSignal.timeout(5000),
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; mychef)" },
-    });
-    // Egy hibaoldal címe ("404 Not Found") ne kerüljön az előnézetbe.
-    if (!response.ok) return { title: null, image: null };
-    const html = await response.text();
-    const title =
-      readMeta(html, "og:title") ??
-      decodeHtml(html.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1] ?? "");
-    const image = readMeta(html, "og:image");
-    return {
-      title: title || null,
-      image: image ? new URL(image, url).href : null,
-    };
-  } catch {
-    return { title: null, image: null };
+// Az új kép mentése után, még a véglegesítés előtt ellenőriz. A zár miatt két
+// egyszerre érkező feltöltés sem lépheti túl a korlátot.
+async function checkImageQuota(client: PoolClient) {
+  await client.query(
+    "SELECT pg_advisory_xact_lock(727275, current_household())",
+  );
+  const result = await client.query(
+    "SELECT coalesce(sum(image_bytes), 0)::float8 AS used FROM recipes",
+  );
+  if (result.rows[0].used > IMAGE_QUOTA) {
+    throw new HttpError(
+      413,
+      "Betelt a háztartás képeinek tárhelye. Törölj régi képeket, vagy mentsd a receptet kép nélkül.",
+    );
   }
 }
 
@@ -100,23 +85,25 @@ async function saveIngredients(
 export async function createRecipe(
   db: Db,
   input: RecipeInput,
-  imagePath: string | null,
+  image: SavedImage | null,
 ) {
   const preview = await fetchPreview(input.sourceUrl);
 
   return db.transaction(async (client) => {
     const inserted = await client.query(
-      `INSERT INTO recipes (name, description, image_path, source_url, preview_title, preview_image)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, image_path`,
+      `INSERT INTO recipes (name, description, image_path, image_bytes, source_url, preview_title, preview_image)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, image_path`,
       [
         input.name,
         input.description,
-        imagePath,
+        image?.path ?? null,
+        image?.bytes ?? 0,
         input.sourceUrl,
         preview.title,
         preview.image,
       ],
     );
+    if (image) await checkImageQuota(client);
     const recipe = inserted.rows[0];
     await saveIngredients(client, recipe.id, input.ingredients);
     return recipe;
@@ -148,33 +135,39 @@ export async function updateRecipe(
   db: Db,
   id: number,
   input: RecipeInput,
-  imagePath: string | null,
+  image: SavedImage | null,
 ) {
   const preview = await previewForUpdate(db, id, input.sourceUrl);
 
   return db.transaction(async (client) => {
     const old = await client.query(
-      "SELECT image_path FROM recipes WHERE id = $1 FOR UPDATE",
+      "SELECT image_path, image_bytes FROM recipes WHERE id = $1 FOR UPDATE",
       [id],
     );
     if (old.rows.length === 0) throw new HttpError(404, "Nincs ilyen recept");
     const oldImagePath = old.rows[0].image_path as string | null;
+    const oldImage = { path: oldImagePath, bytes: old.rows[0].image_bytes };
+    const newImage =
+      image ?? (input.removeImage ? { path: null, bytes: 0 } : oldImage);
 
     await client.query(
       `UPDATE recipes
        SET name = $1, description = $2, image_path = $3,
-           source_url = $4, preview_title = $5, preview_image = $6
-       WHERE id = $7`,
+           source_url = $4, preview_title = $5, preview_image = $6,
+           image_bytes = $7
+       WHERE id = $8`,
       [
         input.name,
         input.description,
-        imagePath ?? (input.removeImage ? null : oldImagePath),
+        newImage.path,
         input.sourceUrl,
         preview.title,
         preview.image,
+        newImage.bytes,
         id,
       ],
     );
+    if (image) await checkImageQuota(client);
     await client.query("DELETE FROM recipe_ingredients WHERE recipe_id = $1", [
       id,
     ]);

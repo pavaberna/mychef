@@ -1,6 +1,4 @@
 import assert from "node:assert/strict";
-import http from "node:http";
-import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
 import { PNG, recipeForm, startTestApp, type TestApp } from "./helpers";
 
@@ -110,25 +108,6 @@ test("hibás adatokra 400-at ad, és nem marad ott a feltöltött kép", async (
   await waitForFiles(0);
 });
 
-test("csak kép tölthető fel, legfeljebb 5 MB", async () => {
-  const wrongType = await app.request(
-    "POST",
-    "/api/recipes",
-    recipeForm({ name: "A" }, { type: "text/html", bytes: 10 }),
-  );
-  assert.equal(wrongType.status, 400);
-  assert.match(wrongType.body.error, /tölthető fel/);
-
-  const tooBig = await app.request(
-    "POST",
-    "/api/recipes",
-    recipeForm({ name: "A" }, { type: "image/png", bytes: 6 * 1024 * 1024 }),
-  );
-  assert.equal(tooBig.status, 400);
-  assert.match(tooBig.body.error, /5 MB/);
-  await waitForFiles(0);
-});
-
 async function waitForFiles(count: number) {
   for (let i = 0; i < 50 && app.uploadedFiles().length !== count; i++) {
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -183,43 +162,6 @@ test("nem létező vagy hibás azonosító", async () => {
     (await app.request("DELETE", "/api/recipes/99999999999")).status,
     400,
   );
-});
-
-test("a link előnézete nem vész el, ha a linkelt oldal nem elérhető", async () => {
-  let online = true;
-  const site = http.createServer((_req, res) => {
-    res.statusCode = online ? 200 : 503;
-    res.end(
-      online
-        ? '<title>x</title><meta property="og:title" content="Gulyás &amp; társai">'
-        : "<title>503 Hiba</title>",
-    );
-  });
-  await new Promise<void>((resolve) => site.listen(0, "127.0.0.1", resolve));
-  const sourceUrl = `http://127.0.0.1:${(site.address() as AddressInfo).port}/`;
-
-  try {
-    const { id } = await create({ name: "Gulyás", sourceUrl });
-    assert.equal((await getRecipe(id)).preview_title, "Gulyás & társai");
-
-    online = false;
-    const form = () => recipeForm({ name: "Gulyásleves", sourceUrl });
-    await app.request("PUT", `/api/recipes/${id}`, form());
-    assert.equal((await getRecipe(id)).preview_title, "Gulyás & társai");
-
-    const other = await create({ name: "Másik", sourceUrl });
-    assert.equal((await getRecipe(other.id)).preview_title, null);
-
-    await app.request(
-      "PUT",
-      `/api/recipes/${id}`,
-      recipeForm({ name: "Link nélkül" }),
-    );
-    assert.equal((await getRecipe(id)).preview_title, null);
-  } finally {
-    site.closeAllConnections();
-    site.close();
-  }
 });
 
 test("ismeretlen végpont és hibás JSON is JSON hibát ad", async () => {

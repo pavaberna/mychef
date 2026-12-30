@@ -5,6 +5,7 @@ import express, {
   type Request,
   type Response,
 } from "express";
+import { rateLimit } from "express-rate-limit";
 import multer from "multer";
 import { ZodError } from "zod";
 import { addCookedDate, archivePastMeals, removeCookedDate } from "./cookLog";
@@ -41,7 +42,13 @@ import {
   setIngredientQuantity,
   updateCustomItem,
 } from "./shoppingList";
-import { deleteImage, uploadImage, uploadsDir } from "./uploads";
+import {
+  TOO_LARGE,
+  deleteImage,
+  saveImage,
+  uploadImage,
+  uploadsDir,
+} from "./uploads";
 import {
   parseAmount,
   parseCustomItem,
@@ -112,24 +119,42 @@ export function createApp(options: {
     res.json(await getAllRecipes(dbOf(res)));
   });
 
-  app.post("/api/recipes", uploadImage, async (req, res) => {
-    const input = parseRecipe(req.body);
-    const imagePath = req.file ? `/uploads/${req.file.filename}` : null;
-    res.status(201).json(await createRecipe(dbOf(res), input, imagePath));
+  // A mentés képet alakít át és a megadott linket is letölti, ezért korlátozott.
+  const limitSaving = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 150,
+    keyGenerator: (_req, res) => String(res.locals.user.id),
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: () => {
+      throw new HttpError(429, "Túl sok mentés, próbáld újra pár perc múlva");
+    },
   });
 
-  app.put("/api/recipes/:id", uploadImage, async (req, res) => {
+  // Ha a mentés később meghiúsul, a hibakezelő törli az új képet.
+  async function saveUpload(req: Request, res: Response) {
+    if (!req.file) return null;
+    const image = await saveImage(req.file.buffer);
+    res.locals.unusedImage = image.path;
+    return image;
+  }
+
+  app.post("/api/recipes", limitSaving, uploadImage, async (req, res) => {
+    const input = parseRecipe(req.body);
+    const image = await saveUpload(req, res);
+    const recipe = await createRecipe(dbOf(res), input, image);
+    res.locals.unusedImage = null;
+    res.status(201).json(recipe);
+  });
+
+  app.put("/api/recipes/:id", limitSaving, uploadImage, async (req, res) => {
     const id = parseId(req.params.id);
     const input = parseRecipe(req.body);
-    const imagePath = req.file ? `/uploads/${req.file.filename}` : null;
+    const image = await saveUpload(req, res);
 
-    const { oldImagePath } = await updateRecipe(
-      dbOf(res),
-      id,
-      input,
-      imagePath,
-    );
-    if (imagePath || input.removeImage) deleteImage(oldImagePath);
+    const { oldImagePath } = await updateRecipe(dbOf(res), id, input, image);
+    res.locals.unusedImage = null;
+    if (image || input.removeImage) deleteImage(oldImagePath);
 
     await cleanUpAdjustments(dbOf(res));
     res.status(204).send();
@@ -264,7 +289,7 @@ export function createApp(options: {
 
   app.use((error: unknown, req: Request, res: Response, next: NextFunction) => {
     // Ha a mentés nem sikerült, a már feltöltött kép ne maradjon ott.
-    if (req.file) deleteImage(req.file.filename);
+    deleteImage(res.locals.unusedImage);
 
     if (res.headersSent) {
       next(error);
@@ -298,9 +323,7 @@ function toHttpError(error: unknown) {
   if (error instanceof multer.MulterError) {
     return new HttpError(
       400,
-      error.code === "LIMIT_FILE_SIZE"
-        ? "A kép legfeljebb 5 MB lehet"
-        : "Hibás képfeltöltés",
+      error.code === "LIMIT_FILE_SIZE" ? TOO_LARGE : "Hibás képfeltöltés",
     );
   }
 

@@ -166,6 +166,7 @@ test("a migráció újraindításkor nem fut le még egyszer", async () => {
       "005_admin.sql",
       "006_tagkeret.sql",
       "007_felveheto_tagok.sql",
+      "008_kepek.sql",
     ],
   );
 });
