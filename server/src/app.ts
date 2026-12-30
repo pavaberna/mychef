@@ -7,11 +7,8 @@ import express, {
 } from "express";
 import multer from "multer";
 import { ZodError } from "zod";
-import {
-  addCustomUnit,
-  deleteCustomUnit,
-  getCustomUnits,
-} from "./customUnits";
+import { addCookedDate, archivePastMeals, removeCookedDate } from "./cookLog";
+import { addCustomUnit, deleteCustomUnit, getCustomUnits } from "./customUnits";
 import { pool } from "./db";
 import { HttpError } from "./errors";
 import {
@@ -42,6 +39,7 @@ import { deleteImage, uploadImage, uploadsDir } from "./uploads";
 import {
   parseAmount,
   parseCustomItem,
+  parseDate,
   parseId,
   parseOrder,
   parsePlanDate,
@@ -74,6 +72,13 @@ app.get("/api/health", async (_req, res) => {
   }
 });
 
+// Minden kérés előtt átvezeti a lejárt terveket, így nem kell külön időzítő,
+// és éjfél után az első megnyitáskor már a friss állapot látszik.
+app.use("/api", async (_req, _res, next) => {
+  await archivePastMeals();
+  next();
+});
+
 app.get("/api/recipes", async (_req, res) => {
   res.json(await getAllRecipes());
 });
@@ -100,6 +105,16 @@ app.delete("/api/recipes/:id", async (req, res) => {
   const { image_path } = await deleteRecipe(parseId(req.params.id));
   deleteImage(image_path);
   await cleanUpAdjustments();
+  res.status(204).send();
+});
+
+app.put("/api/recipes/:id/cooked/:date", async (req, res) => {
+  await addCookedDate(parseId(req.params.id), parseDate(req.params.date));
+  res.status(204).send();
+});
+
+app.delete("/api/recipes/:id/cooked/:date", async (req, res) => {
+  await removeCookedDate(parseId(req.params.id), parseDate(req.params.date));
   res.status(204).send();
 });
 
@@ -138,10 +153,7 @@ app.delete("/api/meal-plan/:recipeId", async (req, res) => {
 });
 
 app.put("/api/meal-plan/:recipeId", async (req, res) => {
-  await setMealPlanDate(
-    parseId(req.params.recipeId),
-    parsePlanDate(req.body),
-  );
+  await setMealPlanDate(parseId(req.params.recipeId), parsePlanDate(req.body));
   res.status(204).send();
 });
 
@@ -226,20 +238,18 @@ function toHttpError(error: unknown) {
   return null;
 }
 
-app.use(
-  (error: unknown, req: Request, res: Response, next: NextFunction) => {
-    // Ha a mentés nem sikerült, a már feltöltött kép ne maradjon ott.
-    if (req.file) deleteImage(req.file.filename);
+app.use((error: unknown, req: Request, res: Response, next: NextFunction) => {
+  // Ha a mentés nem sikerült, a már feltöltött kép ne maradjon ott.
+  if (req.file) deleteImage(req.file.filename);
 
-    if (res.headersSent) {
-      next(error);
-      return;
-    }
+  if (res.headersSent) {
+    next(error);
+    return;
+  }
 
-    const known = toHttpError(error);
-    if (!known) console.error(`${req.method} ${req.path} sikertelen:`, error);
-    res
-      .status(known?.status ?? 500)
-      .json({ error: known?.message ?? "Váratlan hiba történt a szerveren" });
-  },
-);
+  const known = toHttpError(error);
+  if (!known) console.error(`${req.method} ${req.path} sikertelen:`, error);
+  res
+    .status(known?.status ?? 500)
+    .json({ error: known?.message ?? "Váratlan hiba történt a szerveren" });
+});

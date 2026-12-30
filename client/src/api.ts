@@ -90,6 +90,22 @@ export function deleteRecipe(id: number) {
   });
 }
 
+export function addCookedDate(recipeId: number, date: string) {
+  return request(
+    `/api/recipes/${recipeId}/cooked/${date}`,
+    "A nap felvétele nem sikerült.",
+    { method: "PUT" },
+  );
+}
+
+export function removeCookedDate(recipeId: number, date: string) {
+  return request(
+    `/api/recipes/${recipeId}/cooked/${date}`,
+    "A nap törlése nem sikerült.",
+    { method: "DELETE" },
+  );
+}
+
 export function fetchIngredients() {
   return request<CatalogIngredient[]>(
     "/api/ingredients",

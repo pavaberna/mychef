@@ -49,7 +49,15 @@ async function fetchPreview(url: string | null): Promise<Preview> {
 }
 
 export async function getAllRecipes() {
-  const recipes = await pool.query("SELECT * FROM recipes");
+  // cooked_dates: a főzések napjai, a legutóbbi elöl.
+  const recipes = await pool.query(`
+    SELECT r.*, ARRAY(
+      SELECT cooked_on::text FROM cook_log
+      WHERE recipe_id = r.id
+      ORDER BY cooked_on DESC
+    ) AS cooked_dates
+    FROM recipes r
+  `);
   const ingredients = await pool.query(`
     SELECT ri.recipe_id, i.id, i.name, i.category, ri.quantity, ri.unit
     FROM recipe_ingredients ri
@@ -61,7 +69,9 @@ export async function getAllRecipes() {
     .sort((a, b) => a.name.localeCompare(b.name, "hu"))
     .map((recipe) => ({
       ...recipe,
-      ingredients: ingredients.rows.filter((ing) => ing.recipe_id === recipe.id),
+      ingredients: ingredients.rows.filter(
+        (ing) => ing.recipe_id === recipe.id,
+      ),
     }));
 }
 

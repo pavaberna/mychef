@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { ChefHat, Plus, ShoppingCart, X } from "lucide-react";
 import {
+  addCookedDate,
   addToMealPlan,
   fetchMealPlan,
   fetchRecipes,
+  removeCookedDate,
   removeFromMealPlan,
   deleteRecipe,
   fetchShoppingList,
@@ -17,6 +19,7 @@ import { MealPlanner } from "./MealPlanner";
 import { Modal } from "./Modal";
 import { SearchField } from "./SearchField";
 import { ShoppingTrip } from "./ShoppingTrip";
+import { useToday } from "./dates";
 import { normalize } from "./text";
 import type { MealPlanEntry, Recipe, ShoppingListData } from "./types";
 
@@ -57,6 +60,7 @@ function App() {
   );
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const today = useToday();
   const togglingIds = useRef(new Set<number>());
 
   function showError(err: unknown) {
@@ -91,7 +95,8 @@ function App() {
     setFormOpen(true);
   }
 
-  // Induláskor és minden "Újrapróbálás" után betölt mindent.
+  // Betölt mindent induláskor, "Újrapróbálás" után, és ha nyitva hagyott appnál
+  // új nap kezdődött, mert olyankor a lejárt tervek átkerülnek a naplóba.
   useEffect(() => {
     fetchAll().then(
       (data) => {
@@ -99,11 +104,12 @@ function App() {
         setStatus("ready");
       },
       (err) => {
-        setStatus("failed");
+        // Ami már betöltődött, azt egy későbbi hiba miatt nem tüntetjük el.
+        setStatus((old) => (old === "ready" ? old : "failed"));
         setError(errorMessage(err));
       },
     );
-  }, [attempt]);
+  }, [attempt, today]);
 
   const selectedIds = mealPlan.map((entry) => entry.recipe_id);
   const visibleRecipes = recipes.filter((recipe) =>
@@ -125,6 +131,15 @@ function App() {
       showError(err);
     } finally {
       togglingIds.current.delete(id);
+    }
+  }
+
+  async function changeCooked(change: () => Promise<void>) {
+    try {
+      await change();
+      setRecipes(await fetchRecipes());
+    } catch (err) {
+      showError(err);
     }
   }
 
@@ -220,7 +235,8 @@ function App() {
             mealPlan={mealPlan}
             start={planStart}
             onStartChange={setPlanStart}
-            onChanged={loadMealPlan}
+            today={today}
+            onChanged={loadAll}
             onError={showError}
           />
         ) : (
@@ -264,6 +280,12 @@ function App() {
                       onToggle={() => toggleRecipe(recipe.id)}
                       onEdit={() => openEditForm(recipe)}
                       onDelete={() => handleDelete(recipe)}
+                      onAddCooked={(date) =>
+                        changeCooked(() => addCookedDate(recipe.id, date))
+                      }
+                      onRemoveCooked={(date) =>
+                        changeCooked(() => removeCookedDate(recipe.id, date))
+                      }
                     />
                   ))}
                 </div>

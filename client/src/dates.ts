@@ -32,6 +32,11 @@ export function formatRange(from: string, to: string) {
     : `${first} – ${last}`;
 }
 
+// "2026-12-23" -> "2026.12.23."
+export function formatDate(text: string) {
+  return `${text.replaceAll("-", ".")}.`;
+}
+
 // A mai nap. Éjfél után magától átvált, akkor is, ha az app nyitva maradt.
 export function useToday() {
   const [today, setToday] = useState(() => toDateString(new Date()));

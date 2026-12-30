@@ -18,6 +18,7 @@ WORKDIR /app/server
 COPY server/package*.json ./
 RUN npm ci --omit=dev
 COPY --from=server-build /app/server/dist ./dist
+COPY server/migrations ./migrations
 COPY --from=client-build /app/client/dist ../client/dist
 RUN mkdir uploads && chown node:node uploads
 USER node

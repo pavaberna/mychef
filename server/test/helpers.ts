@@ -21,13 +21,6 @@ export async function startTestApp() {
   await admin.connect();
   await admin.query(`CREATE DATABASE ${database}`);
 
-  const setup = new Client({ ...TEST_DB, database });
-  await setup.connect();
-  await setup.query(
-    fs.readFileSync(path.resolve(__dirname, "../../db/init.sql"), "utf8"),
-  );
-  await setup.end();
-
   process.env.DB_HOST = TEST_DB.host;
   process.env.DB_PORT = String(TEST_DB.port);
   process.env.DB_USER = TEST_DB.user;
@@ -38,6 +31,9 @@ export async function startTestApp() {
   // Csak a beállítások után töltjük be, mert a db.ts betöltéskor olvassa őket.
   const { app } = require("../src/app") as typeof import("../src/app");
   const { pool } = require("../src/db") as typeof import("../src/db");
+  const { migrate } =
+    require("../src/migrate") as typeof import("../src/migrate");
+  await migrate();
   const server = app.listen(0, "127.0.0.1");
   await new Promise((resolve) => server.once("listening", resolve));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -50,7 +46,11 @@ export async function startTestApp() {
         body === undefined || isForm
           ? undefined
           : { "Content-Type": "application/json" },
-      body: isForm ? body : body === undefined ? undefined : JSON.stringify(body),
+      body: isForm
+        ? body
+        : body === undefined
+          ? undefined
+          : JSON.stringify(body),
     });
     const text = await response.text();
     const isJson = response.headers.get("content-type")?.includes("json");
@@ -64,6 +64,7 @@ export async function startTestApp() {
   return {
     url,
     pool,
+    migrate,
     request,
     uploadedFiles: () => fs.readdirSync(uploadsDir),
     async stop() {

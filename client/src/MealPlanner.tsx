@@ -15,12 +15,13 @@ import {
 import { ChevronLeft, ChevronRight, GripVertical, Plus } from "lucide-react";
 import { setMealPlanDate } from "./api";
 import { DateField } from "./DateField";
-import { addDays, formatRange, parseDate, useToday } from "./dates";
+import { addDays, formatRange, parseDate } from "./dates";
 import type { MealPlanEntry, Recipe } from "./types";
 
 type Props = {
   recipes: Recipe[];
   mealPlan: MealPlanEntry[];
+  today: string;
   start: string | null;
   onStartChange: (start: string | null) => void;
   onChanged: () => Promise<void>;
@@ -31,15 +32,19 @@ function RecipeChip({
   recipe,
   stacked = false,
   lifted = false,
+  cooked = false,
 }: {
   recipe: Recipe;
   stacked?: boolean;
   lifted?: boolean;
+  cooked?: boolean;
 }) {
   return (
     <div
-      className={`flex cursor-grab items-center gap-2 rounded-xl bg-white p-1.5 pr-3 ring-1 ring-stone-200 select-none ${
-        lifted ? "shadow-lg" : "shadow-sm"
+      className={`flex items-center gap-2 rounded-xl p-1.5 pr-3 ring-1 ring-stone-200 select-none ${
+        cooked
+          ? "bg-stone-50 opacity-70"
+          : `cursor-grab bg-white ${lifted ? "shadow-lg" : "shadow-sm"}`
       } ${stacked ? "md:flex-col md:gap-1.5 md:pr-1.5 md:text-center" : ""}`}
     >
       {!stacked && <GripVertical className="h-4 w-4 shrink-0 text-stone-300" />}
@@ -108,12 +113,12 @@ type PendingMove = { recipeId: number; date: string | null };
 export function MealPlanner({
   recipes,
   mealPlan,
+  today,
   start,
   onStartChange,
   onChanged,
   onError,
 }: Props) {
-  const today = useToday();
   const firstDay = start ?? today;
   const days = Array.from({ length: 7 }, (_, index) =>
     addDays(firstDay, index),
@@ -266,7 +271,16 @@ export function MealPlanner({
           {days.map((date) => {
             const day = parseDate(date);
             const isToday = date === today;
+            const isPast = date < today;
             const dayRecipes = recipesOn(date);
+            // Az elmúlt napokon a napló látszik, ez már nem húzható át máshova.
+            const cookedRecipes = isPast
+              ? recipes.filter(
+                  (recipe) =>
+                    recipe.cooked_dates.includes(date) &&
+                    !dayRecipes.includes(recipe),
+                )
+              : [];
 
             return (
               <DropZone
@@ -302,7 +316,7 @@ export function MealPlanner({
                     </span>
                   )}
                 </div>
-                {dayRecipes.length === 0 ? (
+                {dayRecipes.length + cookedRecipes.length === 0 ? (
                   <div
                     className={`flex flex-1 items-center justify-center gap-1 rounded-xl border-2 border-dashed px-2 py-3 text-center text-xs md:min-h-36 md:flex-col ${
                       isToday
@@ -310,11 +324,25 @@ export function MealPlanner({
                         : "border-stone-200 text-stone-400"
                     }`}
                   >
-                    <Plus className="h-4 w-4" />
-                    Húzz ide receptet
+                    {isPast ? (
+                      "Nincs bejegyzés"
+                    ) : (
+                      <>
+                        <Plus className="h-4 w-4" />
+                        Húzz ide receptet
+                      </>
+                    )}
                   </div>
                 ) : (
                   <div className="flex flex-1 flex-wrap content-start gap-2 md:block md:space-y-2">
+                    {cookedRecipes.map((recipe) => (
+                      <RecipeChip
+                        key={recipe.id}
+                        recipe={recipe}
+                        stacked
+                        cooked
+                      />
+                    ))}
                     {dayRecipes.map((recipe) => (
                       <DraggableRecipe
                         key={recipe.id}

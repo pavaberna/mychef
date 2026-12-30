@@ -29,6 +29,8 @@ export type Recipe = {
   preview_title: string | null;
   preview_image: string | null;
   created_at: string;
+  // A főzések napjai, a legutóbbi elöl.
+  cooked_dates: string[];
   ingredients: RecipeIngredient[];
 };
 

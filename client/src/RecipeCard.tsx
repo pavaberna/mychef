@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { CookedDates } from "./CookedDates";
+import { formatDate } from "./dates";
 import type { Recipe } from "./types";
 import {
   Check,
@@ -15,6 +17,8 @@ type Props = {
   onToggle: () => void;
   onEdit: () => void;
   onDelete: () => void;
+  onAddCooked: (date: string) => Promise<void>;
+  onRemoveCooked: (date: string) => Promise<void>;
 };
 
 export function RecipeCard({
@@ -23,6 +27,8 @@ export function RecipeCard({
   onToggle,
   onEdit,
   onDelete,
+  onAddCooked,
+  onRemoveCooked,
 }: Props) {
   const [flipped, setFlipped] = useState(false);
 
@@ -37,6 +43,8 @@ export function RecipeCard({
         }`}
       >
         <div
+          // A kártya épp nem látható oldala billentyűzettel se legyen elérhető.
+          inert={flipped}
           className={`absolute inset-0 flex flex-col overflow-hidden rounded-2xl bg-white shadow-sm backface-hidden ${
             selected ? "ring-2 ring-emerald-600" : "ring-1 ring-stone-200"
           }`}
@@ -65,6 +73,11 @@ export function RecipeCard({
             <h3 className="truncate font-semibold text-stone-900">
               {recipe.name}
             </h3>
+            {/* A sor üresen is megmarad, hogy a kártyák egy vonalban legyenek. */}
+            <p className="mt-0.5 h-4 truncate text-xs text-stone-400">
+              {recipe.cooked_dates.length > 0 &&
+                `Utoljára elkészítve: ${formatDate(recipe.cooked_dates[0])}`}
+            </p>
             <button
               type="button"
               title="Hozzáadja a menütervezőhöz és a bevásárlólistához"
@@ -88,7 +101,10 @@ export function RecipeCard({
           </div>
         </div>
 
-        <div className="absolute inset-0 overflow-y-auto rounded-2xl bg-white p-4 shadow-sm ring-1 ring-stone-200 backface-hidden rotate-y-180">
+        <div
+          inert={!flipped}
+          className="absolute inset-0 overflow-y-auto rounded-2xl bg-white p-4 shadow-sm ring-1 ring-stone-200 backface-hidden rotate-y-180"
+        >
           <div className="flex items-center gap-1">
             <h3 className="min-w-0 font-semibold text-stone-800">
               {recipe.name}
@@ -172,6 +188,12 @@ export function RecipeCard({
               {recipe.description}
             </p>
           )}
+
+          <CookedDates
+            dates={recipe.cooked_dates}
+            onAdd={onAddCooked}
+            onRemove={onRemoveCooked}
+          />
         </div>
       </div>
     </div>

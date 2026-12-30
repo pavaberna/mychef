@@ -8,17 +8,10 @@ const idSchema = z.coerce
   .positive("Hibás azonosító")
   .max(MAX_ID, "Hibás azonosító");
 
-const quantitySchema = z.preprocess(
-  (value) => {
-    if (value === undefined || value === "") return null;
-    return typeof value === "string" ? Number(value) : value;
-  },
-  z
-    .number("Hibás mennyiség")
-    .min(0, "A mennyiség nem lehet negatív")
-    .max(1_000_000, "Túl nagy mennyiség")
-    .nullable(),
-);
+const quantitySchema = z.preprocess((value) => {
+  if (value === undefined || value === "") return null;
+  return typeof value === "string" ? Number(value) : value;
+}, z.number("Hibás mennyiség").min(0, "A mennyiség nem lehet negatív").max(1_000_000, "Túl nagy mennyiség").nullable());
 
 const unitSchema = z
   .string("Hibás mértékegység")
@@ -36,7 +29,8 @@ const sourceUrlSchema = z
     if (!value) return null;
     if (URL.canParse(value)) {
       const url = new URL(value);
-      if (url.protocol === "http:" || url.protocol === "https:") return url.href;
+      if (url.protocol === "http:" || url.protocol === "https:")
+        return url.href;
     }
     context.addIssue({
       code: "custom",
@@ -126,8 +120,12 @@ const unitNameSchema = z.object(
   "Hibás kérés",
 );
 
+const dateSchema = z.iso
+  .date("Hibás dátum")
+  .refine((date) => date >= "2000-01-01", "Hibás dátum");
+
 const planDateSchema = z.object(
-  { planDate: z.iso.date("Hibás dátum").nullable() },
+  { planDate: dateSchema.nullable() },
   "Hibás kérés",
 );
 
@@ -136,7 +134,10 @@ const orderSchema = z.object(
     items: z
       .array(
         z.object(
-          { type: z.enum(["ingredient", "custom"], "Hibás tétel"), id: idSchema },
+          {
+            type: z.enum(["ingredient", "custom"], "Hibás tétel"),
+            id: idSchema,
+          },
           "Hibás tétel",
         ),
         "Hibás sorrend",
@@ -155,6 +156,7 @@ export const parseRecipe = (body: unknown) => recipeSchema.parse(body ?? {});
 export const parseCustomItem = (body: unknown) => customItemSchema.parse(body);
 export const parseAmount = (body: unknown) => amountSchema.parse(body);
 export const parseUnitName = (body: unknown) => unitNameSchema.parse(body).name;
+export const parseDate = (value: unknown) => dateSchema.parse(value);
 export const parsePlanDate = (body: unknown) =>
   planDateSchema.parse(body).planDate;
 export const parseOrder = (body: unknown) => orderSchema.parse(body).items;

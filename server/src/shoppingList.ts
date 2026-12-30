@@ -11,6 +11,12 @@ const PLANNED_LINES = `SELECT ri.ingredient_id, i.name, ri.quantity, ri.unit, so
   JOIN ingredients i ON i.id = ri.ingredient_id
   LEFT JOIN shopping_order so ON so.ingredient_id = ri.ingredient_id`;
 
+const NOT_PLANNED = `ingredient_id NOT IN (
+  SELECT ri.ingredient_id
+  FROM meal_plan mp
+  JOIN recipe_ingredients ri ON ri.recipe_id = mp.recipe_id
+)`;
+
 export async function getShoppingList() {
   const lines = await pool.query(
     `${PLANNED_LINES}
@@ -115,14 +121,16 @@ async function addToExistingItem(
 
   if (existing.type === "ingredient") {
     await pool.query(
-      `INSERT INTO shopping_adjustment (ingredient_id, unit_group, amount)
-       VALUES ($1, $2, $3)
+      `INSERT INTO shopping_adjustment (ingredient_id, unit_group, amount, own_amount)
+       VALUES ($1, $2, $3::numeric, $3::numeric)
        ON CONFLICT (ingredient_id, unit_group)
-       DO UPDATE SET amount = shopping_adjustment.amount + EXCLUDED.amount`,
+       DO UPDATE SET amount = shopping_adjustment.amount + EXCLUDED.amount,
+                     own_amount = shopping_adjustment.own_amount + EXCLUDED.own_amount`,
       [existing.id, added.group, added.amount],
     );
   } else {
-    const total = toBaseUnit(existing.quantity, existing.unit).amount + added.amount;
+    const total =
+      toBaseUnit(existing.quantity, existing.unit).amount + added.amount;
     const display = toDisplayUnit(added.group, total);
     await updateCustomItem(existing.id, display.quantity, display.unit);
   }
@@ -183,23 +191,30 @@ export async function setIngredientQuantity(
     if (base.group === wanted.group) calculated += base.amount;
   }
 
+  // Ha egy recept sem kéri, az egész a felhasználó saját tétele. Különben a saját
+  // rész legfeljebb annyi, amennyi a receptek fölött marad.
   await pool.query(
-    `INSERT INTO shopping_adjustment (ingredient_id, unit_group, amount)
-     VALUES ($1, $2, $3)
-     ON CONFLICT (ingredient_id, unit_group) DO UPDATE SET amount = EXCLUDED.amount`,
-    [ingredientId, wanted.group, wanted.amount - calculated],
+    `INSERT INTO shopping_adjustment (ingredient_id, unit_group, amount, own_amount)
+     VALUES ($1, $2, $3::numeric, CASE WHEN $4::boolean THEN $3::numeric ELSE 0 END)
+     ON CONFLICT (ingredient_id, unit_group) DO UPDATE
+     SET amount = EXCLUDED.amount,
+         own_amount = CASE WHEN $4::boolean THEN EXCLUDED.amount
+           ELSE greatest(least(shopping_adjustment.own_amount, EXCLUDED.amount), 0)
+         END`,
+    [ingredientId, wanted.group, wanted.amount - calculated, calculated === 0],
   );
 }
 
+// Ha egy hozzávalót már egy betervezett recept sem kér, a kézzel átírt
+// mennyiségből csak a felhasználó saját tétele marad a listán.
 export async function cleanUpAdjustments() {
   await pool.query(
-    `DELETE FROM shopping_adjustment
-     WHERE amount <= 0
-       AND ingredient_id NOT IN (
-         SELECT ri.ingredient_id
-         FROM meal_plan mp
-         JOIN recipe_ingredients ri ON ri.recipe_id = mp.recipe_id
-       )`,
+    `WITH unplanned AS (
+       UPDATE shopping_adjustment
+       SET amount = own_amount
+       WHERE own_amount > 0 AND amount <> own_amount AND ${NOT_PLANNED}
+     )
+     DELETE FROM shopping_adjustment WHERE own_amount <= 0 AND ${NOT_PLANNED}`,
   );
 }
 
