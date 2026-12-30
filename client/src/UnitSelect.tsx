@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, X } from "lucide-react";
-import { addUnit, deleteUnit, type useUnits } from "./api";
+import { addUnit, deleteUnit, errorMessage, type useUnits } from "./api";
 
 const NEW_UNIT = "__new__";
 const MANAGE_UNITS = "__manage__";
@@ -26,7 +26,7 @@ function ManageUnits({
       unitList.remove(unit);
       onRemoved(unit);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Ismeretlen hiba");
+      setError(errorMessage(err));
     }
   }
 
@@ -94,6 +94,7 @@ export function UnitSelect({ value, unitList, onChange, className }: Props) {
   const [adding, setAdding] = useState(false);
   const [managing, setManaging] = useState(false);
   const [newName, setNewName] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
 
   function cancel() {
     setAdding(false);
@@ -103,10 +104,16 @@ export function UnitSelect({ value, unitList, onChange, className }: Props) {
   async function save() {
     const name = newName.trim().toLowerCase();
     if (!name) return cancel();
-    const saved = await addUnit(name);
-    unitList.add(saved);
-    onChange(saved);
-    cancel();
+    try {
+      const saved = await addUnit(name);
+      unitList.add(saved);
+      onChange(saved);
+      cancel();
+    } catch (err) {
+      // A böngésző saját buborékában jelenik meg, közvetlenül a mezőnél.
+      inputRef.current?.setCustomValidity(errorMessage(err));
+      inputRef.current?.reportValidity();
+    }
   }
 
   function handleSelect(selected: string) {
@@ -119,10 +126,14 @@ export function UnitSelect({ value, unitList, onChange, className }: Props) {
     return (
       <span className="contents">
         <input
+          ref={inputRef}
           autoFocus
           maxLength={20}
           value={newName}
-          onChange={(e) => setNewName(e.target.value)}
+          onChange={(e) => {
+            e.target.setCustomValidity("");
+            setNewName(e.target.value);
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();

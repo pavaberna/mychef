@@ -9,14 +9,48 @@ import {
   type ShoppingListData,
 } from "./types";
 
-export async function fetchRecipes(): Promise<Recipe[]> {
-  const response = await fetch("/api/recipes");
+export function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : "Ismeretlen hiba";
+}
 
-  if (!response.ok) {
-    throw new Error(`A receptek lekérése nem sikerült (${response.status}).`);
+// Minden kérés ezen megy át. Hiba esetén a szerver üzenetét dobja tovább,
+// ha az nincs, akkor a megadott általános üzenetet.
+async function request<T = void>(
+  url: string,
+  failMessage: string,
+  options?: RequestInit,
+): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(url, options);
+  } catch {
+    throw new Error(`${failMessage} Nincs kapcsolat a szerverrel.`);
   }
 
-  return (await response.json()) as Recipe[];
+  if (!response.ok) {
+    const data = (await response.json().catch(() => null)) as {
+      error?: string;
+    } | null;
+    throw new Error(data?.error ?? `${failMessage} (${response.status})`);
+  }
+
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}
+
+function json(method: string, body: unknown): RequestInit {
+  return {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  };
+}
+
+export function fetchRecipes() {
+  return request<Recipe[]>(
+    "/api/recipes",
+    "A receptek lekérése nem sikerült.",
+  );
 }
 
 function toFormData(
@@ -34,178 +68,162 @@ function toFormData(
   return formData;
 }
 
-export async function createRecipe(
-  input: NewRecipeInput,
-  image: File | null,
-): Promise<void> {
-  const response = await fetch("/api/recipes", {
+export async function createRecipe(input: NewRecipeInput, image: File | null) {
+  await request("/api/recipes", "A recept mentése nem sikerült.", {
     method: "POST",
     body: toFormData(input, image),
   });
-
-  if (!response.ok) {
-    const errorData = (await response.json().catch(() => null)) as {
-      error?: string;
-    } | null;
-
-    throw new Error(
-      errorData?.error ?? `A recept mentése nem sikerült (${response.status}).`,
-    );
-  }
 }
 
-export async function updateRecipe(
+export function updateRecipe(
   id: number,
   input: NewRecipeInput,
   image: File | null,
   removeImage: boolean,
-): Promise<void> {
-  const response = await fetch(`/api/recipes/${id}`, {
+) {
+  return request(`/api/recipes/${id}`, "A recept mentése nem sikerült.", {
     method: "PUT",
     body: toFormData(input, image, removeImage),
   });
-
-  if (!response.ok) {
-    const errorData = (await response.json().catch(() => null)) as {
-      error?: string;
-    } | null;
-
-    throw new Error(
-      errorData?.error ?? `A recept mentése nem sikerült (${response.status}).`,
-    );
-  }
 }
 
-export async function fetchIngredients(): Promise<CatalogIngredient[]> {
-  const response = await fetch("/api/ingredients");
-
-  if (!response.ok) {
-    throw new Error(`A hozzávalók lekérése nem sikerült (${response.status}).`);
-  }
-
-  return (await response.json()) as CatalogIngredient[];
-}
-
-export async function fetchMealPlan(): Promise<MealPlanEntry[]> {
-  const response = await fetch("/api/meal-plan");
-
-  if (!response.ok) {
-    throw new Error(`A menü lekérése nem sikerült (${response.status}).`);
-  }
-
-  return (await response.json()) as MealPlanEntry[];
-}
-
-export async function addToMealPlan(recipeId: number): Promise<void> {
-  const response = await fetch(`/api/meal-plan/${recipeId}`, {
-    method: "POST",
-  });
-
-  if (!response.ok) {
-    throw new Error(`A menübe tétel nem sikerült (${response.status}).`);
-  }
-}
-
-export async function removeFromMealPlan(recipeId: number): Promise<void> {
-  const response = await fetch(`/api/meal-plan/${recipeId}`, {
+export function deleteRecipe(id: number) {
+  return request(`/api/recipes/${id}`, "A recept törlése nem sikerült.", {
     method: "DELETE",
   });
-
-  if (!response.ok) {
-    throw new Error(`A menüből törlés nem sikerült (${response.status}).`);
-  }
 }
 
-export async function deleteRecipe(id: number): Promise<void> {
-  const response = await fetch(`/api/recipes/${id}`, { method: "DELETE" });
-
-  if (!response.ok) {
-    throw new Error(`A recept törlése nem sikerült (${response.status}).`);
-  }
+export function fetchIngredients() {
+  return request<CatalogIngredient[]>(
+    "/api/ingredients",
+    "A hozzávalók lekérése nem sikerült.",
+  );
 }
 
-export async function fetchShoppingList(): Promise<ShoppingListData> {
-  const response = await fetch("/api/shopping-list");
-
-  if (!response.ok) {
-    throw new Error(
-      `A bevásárlólista lekérése nem sikerült (${response.status}).`,
-    );
-  }
-
-  return (await response.json()) as ShoppingListData;
+export function fetchMealPlan() {
+  return request<MealPlanEntry[]>(
+    "/api/meal-plan",
+    "A menü lekérése nem sikerült.",
+  );
 }
 
-export async function removeShoppingItem(ingredientId: number): Promise<void> {
-  const response = await fetch(`/api/shopping-list/items/${ingredientId}`, {
-    method: "DELETE",
-  });
-
-  if (!response.ok) {
-    throw new Error(`A tétel törlése nem sikerült (${response.status}).`);
-  }
+export function addToMealPlan(recipeId: number) {
+  return request(
+    `/api/meal-plan/${recipeId}`,
+    "A menübe tétel nem sikerült.",
+    { method: "POST" },
+  );
 }
 
-export async function restoreShoppingItems(): Promise<void> {
-  const response = await fetch("/api/shopping-list/removed", {
-    method: "DELETE",
-  });
-
-  if (!response.ok) {
-    throw new Error(`A visszaállítás nem sikerült (${response.status}).`);
-  }
+export function removeFromMealPlan(recipeId: number) {
+  return request(
+    `/api/meal-plan/${recipeId}`,
+    "A menüből törlés nem sikerült.",
+    { method: "DELETE" },
+  );
 }
 
-export async function fetchUnits(): Promise<string[]> {
-  const response = await fetch("/api/units");
-
-  if (!response.ok) {
-    throw new Error(
-      `A mértékegységek lekérése nem sikerült (${response.status}).`,
-    );
-  }
-
-  return (await response.json()) as string[];
+export function setMealPlanDate(recipeId: number, planDate: string | null) {
+  return request(
+    `/api/meal-plan/${recipeId}`,
+    "A nap mentése nem sikerült.",
+    json("PUT", { planDate }),
+  );
 }
 
-export async function addUnit(name: string): Promise<string> {
-  const response = await fetch("/api/units", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name }),
-  });
-
-  if (!response.ok) {
-    throw new Error(
-      `A mértékegység mentése nem sikerült (${response.status}).`,
-    );
-  }
-
-  return (await response.json()) as string;
+export function fetchShoppingList() {
+  return request<ShoppingListData>(
+    "/api/shopping-list",
+    "A bevásárlólista lekérése nem sikerült.",
+  );
 }
 
-export async function deleteUnit(name: string): Promise<void> {
-  const response = await fetch(`/api/units/${encodeURIComponent(name)}`, {
-    method: "DELETE",
-  });
+export function removeShoppingItem(ingredientId: number) {
+  return request(
+    `/api/shopping-list/items/${ingredientId}`,
+    "A tétel törlése nem sikerült.",
+    { method: "DELETE" },
+  );
+}
 
-  if (!response.ok) {
-    const errorData = (await response.json().catch(() => null)) as {
-      error?: string;
-    } | null;
+export function restoreShoppingItems() {
+  return request(
+    "/api/shopping-list/removed",
+    "A visszaállítás nem sikerült.",
+    { method: "DELETE" },
+  );
+}
 
-    throw new Error(
-      errorData?.error ??
-        `A mértékegység törlése nem sikerült (${response.status}).`,
-    );
-  }
+export async function addCustomItem(
+  name: string,
+  quantity: number | null,
+  unit: string | null,
+) {
+  await request(
+    "/api/shopping-list/custom",
+    "A tétel mentése nem sikerült.",
+    json("POST", { name, quantity, unit }),
+  );
+}
+
+export function deleteCustomItem(id: number) {
+  return request(
+    `/api/shopping-list/custom/${id}`,
+    "A tétel törlése nem sikerült.",
+    { method: "DELETE" },
+  );
+}
+
+export function saveShoppingOrder(items: ShoppingItem[]) {
+  return request(
+    "/api/shopping-list/order",
+    "A sorrend mentése nem sikerült.",
+    json("PUT", { items: items.map(({ type, id }) => ({ type, id })) }),
+  );
+}
+
+export function updateShoppingQuantity(
+  item: ShoppingItem,
+  quantity: number | null,
+  unit: string | null,
+) {
+  const group = item.type === "ingredient" ? "items" : "custom";
+  return request(
+    `/api/shopping-list/${group}/${item.id}`,
+    "A mennyiség mentése nem sikerült.",
+    json("PUT", { quantity, unit }),
+  );
+}
+
+export function fetchUnits() {
+  return request<string[]>(
+    "/api/units",
+    "A mértékegységek lekérése nem sikerült.",
+  );
+}
+
+export function addUnit(name: string) {
+  return request<string>(
+    "/api/units",
+    "A mértékegység mentése nem sikerült.",
+    json("POST", { name }),
+  );
+}
+
+export function deleteUnit(name: string) {
+  return request(
+    `/api/units/${encodeURIComponent(name)}`,
+    "A mértékegység törlése nem sikerült.",
+    { method: "DELETE" },
+  );
 }
 
 export function useUnits() {
   const [custom, setCustom] = useState<string[]>([]);
 
   useEffect(() => {
-    fetchUnits().then(setCustom);
+    // Ha nem sikerül, a beépített mértékegységek akkor is használhatók.
+    fetchUnits().then(setCustom, console.error);
   }, []);
 
   const units = [...UNITS, ...custom.filter((unit) => !UNITS.includes(unit))];
@@ -219,79 +237,4 @@ export function useUnits() {
   }
 
   return { units, custom, add, remove };
-}
-
-export async function addCustomItem(
-  name: string,
-  quantity: number | null,
-  unit: string | null,
-): Promise<void> {
-  const response = await fetch("/api/shopping-list/custom", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name, quantity, unit }),
-  });
-
-  if (!response.ok) {
-    throw new Error(`A tétel mentése nem sikerült (${response.status}).`);
-  }
-}
-
-export async function deleteCustomItem(id: number): Promise<void> {
-  const response = await fetch(`/api/shopping-list/custom/${id}`, {
-    method: "DELETE",
-  });
-
-  if (!response.ok) {
-    throw new Error(`A tétel törlése nem sikerült (${response.status}).`);
-  }
-}
-
-export async function saveShoppingOrder(items: ShoppingItem[]): Promise<void> {
-  const response = await fetch("/api/shopping-list/order", {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      items: items.map((item) => ({ type: item.type, id: item.id })),
-    }),
-  });
-
-  if (!response.ok) {
-    throw new Error(`A sorrend mentése nem sikerült (${response.status}).`);
-  }
-}
-
-export async function setMealPlanDate(
-  recipeId: number,
-  planDate: string | null,
-): Promise<void> {
-  const response = await fetch(`/api/meal-plan/${recipeId}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ planDate }),
-  });
-
-  if (!response.ok) {
-    throw new Error(`A nap mentése nem sikerült (${response.status}).`);
-  }
-}
-
-export async function updateShoppingQuantity(
-  item: ShoppingItem,
-  quantity: number | null,
-  unit: string | null,
-): Promise<void> {
-  const url =
-    item.type === "ingredient"
-      ? `/api/shopping-list/items/${item.id}`
-      : `/api/shopping-list/custom/${item.id}`;
-  const response = await fetch(url, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ quantity, unit }),
-  });
-
-  if (!response.ok) {
-    throw new Error(`A mennyiség mentése nem sikerült (${response.status}).`);
-  }
 }

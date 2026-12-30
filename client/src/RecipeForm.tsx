@@ -1,10 +1,17 @@
 import { useEffect, useState, type SubmitEvent } from "react";
-import { createRecipe, fetchIngredients, updateRecipe, useUnits } from "./api";
+import {
+  createRecipe,
+  errorMessage,
+  fetchIngredients,
+  updateRecipe,
+  useUnits,
+} from "./api";
 import { type CatalogIngredient, type Recipe } from "./types";
 import { ImagePlus, Trash2, X } from "lucide-react";
 import { UnitSelect } from "./UnitSelect";
 
 const IMAGE_ACCEPT = "image/jpeg,image/png,image/webp,image/avif,image/gif";
+const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 
 type Row = { name: string; quantity: string; unit: string };
 
@@ -30,6 +37,7 @@ export function RecipeForm({ recipe, onSaved, onCancel }: Props) {
       : [emptyRow(), emptyRow(), emptyRow()],
   );
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   const [catalog, setCatalog] = useState<CatalogIngredient[]>([]);
   const [image, setImage] = useState<File | null>(null);
   const [removeImage, setRemoveImage] = useState(false);
@@ -37,7 +45,8 @@ export function RecipeForm({ recipe, onSaved, onCancel }: Props) {
   const unitList = useUnits();
 
   useEffect(() => {
-    fetchIngredients().then(setCatalog);
+    // Csak a gépelés közbeni ajánlásokhoz kell, nélküle is menthető a recept.
+    fetchIngredients().then(setCatalog, console.error);
   }, []);
 
   function updateRow(index: number, field: keyof Row, value: string) {
@@ -56,7 +65,9 @@ export function RecipeForm({ recipe, onSaved, onCancel }: Props) {
 
   async function handleSubmit(e: SubmitEvent) {
     e.preventDefault();
+    if (saving) return;
     setError(null);
+    setSaving(true);
 
     try {
       const input = {
@@ -77,8 +88,20 @@ export function RecipeForm({ recipe, onSaved, onCancel }: Props) {
       }
       onSaved();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Ismeretlen hiba");
+      setError(errorMessage(err));
+      setSaving(false);
     }
+  }
+
+  function chooseImage(file: File | null) {
+    if (!file) return;
+    if (file.size > MAX_IMAGE_SIZE) {
+      setError("A kép legfeljebb 5 MB lehet");
+      return;
+    }
+    setError(null);
+    setImage(file);
+    setRemoveImage(false);
   }
 
   return (
@@ -150,8 +173,7 @@ export function RecipeForm({ recipe, onSaved, onCancel }: Props) {
             type="file"
             accept={IMAGE_ACCEPT}
             onChange={(e) => {
-              setImage(e.target.files?.[0] ?? null);
-              setRemoveImage(false);
+              chooseImage(e.target.files?.[0] ?? null);
               e.target.value = "";
             }}
             className="hidden"
@@ -249,9 +271,10 @@ export function RecipeForm({ recipe, onSaved, onCancel }: Props) {
         </button>
         <button
           type="submit"
-          className="rounded-lg bg-emerald-700 px-4 py-2 font-semibold text-white hover:bg-emerald-800"
+          disabled={saving}
+          className="rounded-lg bg-emerald-700 px-4 py-2 font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
         >
-          Mentés
+          {saving ? "Mentés..." : "Mentés"}
         </button>
       </div>
     </form>

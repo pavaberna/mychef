@@ -1,11 +1,9 @@
-import { pool } from "./db";
 import type { PoolClient } from "pg";
+import { pool, withTransaction } from "./db";
+import { HttpError } from "./errors";
+import type { RecipeIngredientInput, RecipeInput } from "./validation";
 
-export type RecipeIngredientInput = {
-  name: string;
-  quantity: number | null;
-  unit: string | null;
-};
+type Preview = { title: string | null; image: string | null };
 
 function decodeHtml(text: string) {
   return text
@@ -27,13 +25,15 @@ function readMeta(html: string, property: string) {
   return null;
 }
 
-async function fetchPreview(url: string | null) {
+async function fetchPreview(url: string | null): Promise<Preview> {
   if (!url) return { title: null, image: null };
   try {
     const response = await fetch(url, {
       signal: AbortSignal.timeout(5000),
       headers: { "User-Agent": "Mozilla/5.0 (compatible; mychef)" },
     });
+    // Egy hibaoldal címe ("404 Not Found") ne kerüljön az előnézetbe.
+    if (!response.ok) return { title: null, image: null };
     const html = await response.text();
     const title =
       readMeta(html, "og:title") ??
@@ -71,114 +71,103 @@ async function saveIngredients(
   ingredients: RecipeIngredientInput[],
 ) {
   for (const [index, ing] of ingredients.entries()) {
-    const ingName = ing.name.trim().toLowerCase();
-    if (!ingName) continue;
-
-    let found = await client.query(
-      "SELECT id FROM ingredients WHERE name = $1",
-      [ingName],
+    // Az ON CONFLICT ... DO UPDATE miatt a már létező hozzávaló id-ját is visszaadja.
+    const saved = await client.query(
+      `INSERT INTO ingredients (name) VALUES ($1)
+       ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
+       RETURNING id`,
+      [ing.name],
     );
-
-    if (found.rows.length === 0) {
-      found = await client.query(
-        "INSERT INTO ingredients (name) VALUES ($1) RETURNING id",
-        [ingName],
-      );
-    }
 
     await client.query(
       "INSERT INTO recipe_ingredients (recipe_id, ingredient_id, quantity, unit, position) VALUES ($1, $2, $3, $4, $5)",
-      [recipeId, found.rows[0].id, ing.quantity, ing.unit, index],
+      [recipeId, saved.rows[0].id, ing.quantity, ing.unit, index],
     );
   }
 }
 
 export async function createRecipe(
-  name: string,
-  description: string | null,
-  ingredients: RecipeIngredientInput[],
+  input: RecipeInput,
   imagePath: string | null,
-  sourceUrl: string | null,
 ) {
-  const preview = await fetchPreview(sourceUrl);
-  const client = await pool.connect();
+  const preview = await fetchPreview(input.sourceUrl);
 
-  try {
-    await client.query("BEGIN");
-
+  return withTransaction(async (client) => {
     const inserted = await client.query(
       `INSERT INTO recipes (name, description, image_path, source_url, preview_title, preview_image)
        VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
-      [name, description, imagePath, sourceUrl, preview.title, preview.image],
+      [
+        input.name,
+        input.description,
+        imagePath,
+        input.sourceUrl,
+        preview.title,
+        preview.image,
+      ],
     );
     const recipe = inserted.rows[0];
-
-    await saveIngredients(client, recipe.id, ingredients);
-
-    await client.query("COMMIT");
+    await saveIngredients(client, recipe.id, input.ingredients);
     return recipe;
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
-  }
+  });
+}
+
+// Ha a link nem változott, a meglévő előnézet marad, és csak a hiányzó részt pótoljuk.
+async function previewForUpdate(id: number, url: string | null) {
+  const result = await pool.query(
+    "SELECT source_url, preview_title, preview_image FROM recipes WHERE id = $1",
+    [id],
+  );
+  const old = result.rows[0];
+  if (!old) throw new HttpError(404, "Nincs ilyen recept");
+
+  if (old.source_url !== url) return fetchPreview(url);
+
+  const saved: Preview = { title: old.preview_title, image: old.preview_image };
+  if (saved.title && saved.image) return saved;
+
+  const fetched = await fetchPreview(url);
+  return {
+    title: saved.title ?? fetched.title,
+    image: saved.image ?? fetched.image,
+  };
 }
 
 export async function updateRecipe(
   id: number,
-  name: string,
-  description: string | null,
-  ingredients: RecipeIngredientInput[],
+  input: RecipeInput,
   imagePath: string | null,
-  removeImage: boolean,
-  sourceUrl: string | null,
 ) {
-  const preview = await fetchPreview(sourceUrl);
-  const client = await pool.connect();
+  const preview = await previewForUpdate(id, input.sourceUrl);
 
-  try {
-    await client.query("BEGIN");
-
+  return withTransaction(async (client) => {
     const old = await client.query(
-      "SELECT image_path FROM recipes WHERE id = $1",
+      "SELECT image_path FROM recipes WHERE id = $1 FOR UPDATE",
       [id],
     );
-    if (old.rows.length === 0) {
-      await client.query("ROLLBACK");
-      return null;
-    }
+    if (old.rows.length === 0) throw new HttpError(404, "Nincs ilyen recept");
+    const oldImagePath = old.rows[0].image_path as string | null;
 
     await client.query(
       `UPDATE recipes
-       SET name = $1, description = $2,
-           image_path = CASE WHEN $5 THEN NULL ELSE COALESCE($3, image_path) END,
-           source_url = $6, preview_title = $7, preview_image = $8
-       WHERE id = $4`,
+       SET name = $1, description = $2, image_path = $3,
+           source_url = $4, preview_title = $5, preview_image = $6
+       WHERE id = $7`,
       [
-        name,
-        description,
-        imagePath,
-        id,
-        removeImage,
-        sourceUrl,
+        input.name,
+        input.description,
+        imagePath ?? (input.removeImage ? null : oldImagePath),
+        input.sourceUrl,
         preview.title,
         preview.image,
+        id,
       ],
     );
     await client.query("DELETE FROM recipe_ingredients WHERE recipe_id = $1", [
       id,
     ]);
-    await saveIngredients(client, id, ingredients);
-
-    await client.query("COMMIT");
-    return { oldImagePath: old.rows[0].image_path as string | null };
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
-  }
+    await saveIngredients(client, id, input.ingredients);
+    return { oldImagePath };
+  });
 }
 
 export async function getAllIngredients() {
@@ -188,10 +177,13 @@ export async function getAllIngredients() {
   return result.rows;
 }
 
-export async function deleteRecipe(id: number) {
+export async function deleteRecipe(
+  id: number,
+): Promise<{ image_path: string | null }> {
   const result = await pool.query(
     "DELETE FROM recipes WHERE id = $1 RETURNING image_path",
     [id],
   );
-  return result.rows[0] ?? null;
+  if (result.rows.length === 0) throw new HttpError(404, "Nincs ilyen recept");
+  return result.rows[0];
 }

@@ -82,8 +82,22 @@ export function sumIngredients(
     }
   }
 
+  // Mennyiség nélkül ("só", "1 tk só") egy hozzávaló csak egyszer szerepeljen,
+  // és csak akkor, ha nincs belőle mennyiséggel megadott tétel is.
+  const listed = new Set<number>();
+  for (const total of totals.values()) {
+    if (total.amount !== null && total.amount > 0) {
+      listed.add(total.ingredient_id);
+    }
+  }
+
   return [...totals.values()]
-    .filter((total) => total.amount === null || total.amount > 0)
+    .filter((total) => {
+      if (total.amount !== null) return total.amount > 0;
+      if (listed.has(total.ingredient_id)) return false;
+      listed.add(total.ingredient_id);
+      return true;
+    })
     .map((total) =>
       total.amount === null
         ? {

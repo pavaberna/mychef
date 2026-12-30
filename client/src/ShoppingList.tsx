@@ -62,7 +62,8 @@ function SortableRow({
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      {...attributes}
+      // Szerkesztés közben a sor nem húzható, de a benne lévő mezők nem letiltottak.
+      {...(disabled ? {} : attributes)}
       {...listeners}
       className={`group flex cursor-grab touch-manipulation items-center gap-2 rounded-md px-1 py-2.5 hover:bg-stone-50 active:cursor-grabbing ${
         isDragging
@@ -78,14 +79,16 @@ function SortableRow({
 type Props = {
   list: ShoppingListData;
   onChanged: () => Promise<void>;
+  onError: (error: unknown) => void;
 };
 
-export function ShoppingList({ list, onChanged }: Props) {
+export function ShoppingList({ list, onChanged, onError }: Props) {
   const [newItem, setNewItem] = useState("");
   const [newQuantity, setNewQuantity] = useState("");
   const [newUnit, setNewUnit] = useState("");
   const [draft, setDraft] = useState<ShoppingItem[] | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
+  const [busy, setBusy] = useState(false);
   const unitList = useUnits();
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
@@ -94,33 +97,50 @@ export function ShoppingList({ list, onChanged }: Props) {
     }),
   );
 
-  async function handleRemove(item: ShoppingItem) {
-    if (item.type === "ingredient") {
-      await removeShoppingItem(item.id);
-    } else {
-      await deleteCustomItem(item.id);
+  // Lefuttatja a módosítást, majd frissíti a listát. Egyszerre csak egy futhat.
+  // Igazat ad vissza, ha sikerült.
+  async function run(change: () => Promise<void>) {
+    if (busy) return false;
+    setBusy(true);
+    try {
+      await change();
+      await onChanged();
+      return true;
+    } catch (err) {
+      onError(err);
+      return false;
+    } finally {
+      setBusy(false);
     }
-    onChanged();
   }
 
-  async function handleRestore() {
-    await restoreShoppingItems();
-    onChanged();
+  function handleRemove(item: ShoppingItem) {
+    return run(() =>
+      item.type === "ingredient"
+        ? removeShoppingItem(item.id)
+        : deleteCustomItem(item.id),
+    );
+  }
+
+  function handleRestore() {
+    return run(restoreShoppingItems);
   }
 
   async function handleAdd(e: SubmitEvent) {
     e.preventDefault();
     if (!newItem.trim()) return;
 
-    await addCustomItem(
-      newItem,
-      newQuantity === "" ? null : Number(newQuantity),
-      newUnit || null,
+    const added = await run(() =>
+      addCustomItem(
+        newItem,
+        newQuantity === "" ? null : Number(newQuantity),
+        newUnit || null,
+      ),
     );
+    if (!added) return;
     setNewItem("");
     setNewQuantity("");
     setNewUnit("");
-    onChanged();
   }
 
   function startEdit(item: ShoppingItem) {
@@ -138,9 +158,10 @@ export function ShoppingList({ list, onChanged }: Props) {
     const quantity = editing.quantity === "" ? null : Number(editing.quantity);
     if (editing.item.type === "ingredient" && quantity === null) return;
 
-    await updateShoppingQuantity(editing.item, quantity, editing.unit || null);
-    await onChanged();
-    setEditing(null);
+    const saved = await run(() =>
+      updateShoppingQuantity(editing.item, quantity, editing.unit || null),
+    );
+    if (saved) setEditing(null);
   }
 
   async function handleDragEnd(event: DragEndEvent) {
@@ -154,8 +175,7 @@ export function ShoppingList({ list, onChanged }: Props) {
     const reordered = arrayMove(list.items, oldIndex, newIndex);
 
     setDraft(reordered);
-    await saveShoppingOrder(reordered);
-    await onChanged();
+    await run(() => saveShoppingOrder(reordered));
     setDraft(null);
   }
 
@@ -203,7 +223,7 @@ export function ShoppingList({ list, onChanged }: Props) {
                 <SortableRow
                   key={itemKey(item)}
                   id={itemKey(item)}
-                  disabled={editing !== null}
+                  disabled={editing !== null || busy}
                 >
                   <GripVertical className="h-4 w-4 shrink-0 text-stone-300 group-hover:text-stone-500" />
                   <span className="min-w-0 flex-1 text-stone-800">
@@ -333,7 +353,8 @@ export function ShoppingList({ list, onChanged }: Props) {
           />
           <button
             type="submit"
-            className="flex-1 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+            disabled={busy}
+            className="flex-1 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
           >
             Hozzáad
           </button>

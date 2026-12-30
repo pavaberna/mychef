@@ -1,8 +1,10 @@
+import { useState } from "react";
+
 type Props = {
   title: string;
   message: string;
   confirmLabel: string;
-  onConfirm: () => void;
+  onConfirm: () => Promise<void>;
   onCancel: () => void;
 };
 
@@ -13,6 +15,17 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }: Props) {
+  const [busy, setBusy] = useState(false);
+
+  async function confirm() {
+    setBusy(true);
+    try {
+      await onConfirm();
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div
       onClick={onCancel}
@@ -35,8 +48,9 @@ export function ConfirmDialog({
           </button>
           <button
             type="button"
-            onClick={onConfirm}
-            className="rounded-lg bg-red-600 px-4 py-2 text-white hover:bg-red-700"
+            onClick={confirm}
+            disabled={busy}
+            className="rounded-lg bg-red-600 px-4 py-2 text-white hover:bg-red-700 disabled:opacity-50"
           >
             {confirmLabel}
           </button>

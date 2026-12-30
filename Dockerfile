@@ -13,6 +13,7 @@ COPY server/ ./
 RUN npm run build
 
 FROM node:24-alpine
+ENV NODE_ENV=production
 WORKDIR /app/server
 COPY server/package*.json ./
 RUN npm ci --omit=dev

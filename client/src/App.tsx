@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChefHat, Plus, Search, ShoppingCart, X } from "lucide-react";
 import {
   addToMealPlan,
@@ -7,6 +7,7 @@ import {
   removeFromMealPlan,
   deleteRecipe,
   fetchShoppingList,
+  errorMessage,
 } from "./api";
 import { ShoppingList } from "./ShoppingList";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -15,6 +16,15 @@ import { RecipeForm } from "./RecipeForm";
 import { MealPlanner } from "./MealPlanner";
 import { ShoppingTrip } from "./ShoppingTrip";
 import type { MealPlanEntry, Recipe, ShoppingListData } from "./types";
+
+async function fetchAll() {
+  const [recipes, mealPlan, shoppingList] = await Promise.all([
+    fetchRecipes(),
+    fetchMealPlan(),
+    fetchShoppingList(),
+  ]);
+  return { recipes, mealPlan, shoppingList };
+}
 
 function navClass(active: boolean) {
   return `-mb-px flex h-full items-center gap-2 border-b-2 text-sm font-medium transition-colors ${
@@ -37,17 +47,33 @@ function App() {
     items: [],
     removedCount: 0,
   });
+  const [status, setStatus] = useState<"loading" | "ready" | "failed">(
+    "loading",
+  );
+  const [attempt, setAttempt] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const togglingIds = useRef(new Set<number>());
 
-  function loadRecipes() {
-    fetchRecipes().then(setRecipes);
+  function showError(err: unknown) {
+    setError(errorMessage(err));
   }
 
-  function loadMealPlan() {
-    return fetchMealPlan().then(setMealPlan);
+  async function loadMealPlan() {
+    setMealPlan(await fetchMealPlan());
   }
 
-  function loadShoppingList() {
-    return fetchShoppingList().then(setShoppingList);
+  async function loadShoppingList() {
+    setShoppingList(await fetchShoppingList());
+  }
+
+  function showAll(data: Awaited<ReturnType<typeof fetchAll>>) {
+    setRecipes(data.recipes);
+    setMealPlan(data.mealPlan);
+    setShoppingList(data.shoppingList);
+  }
+
+  async function loadAll() {
+    showAll(await fetchAll());
   }
 
   function openNewForm() {
@@ -60,11 +86,19 @@ function App() {
     setFormOpen(true);
   }
 
+  // Induláskor és minden "Újrapróbálás" után betölt mindent.
   useEffect(() => {
-    loadRecipes();
-    loadMealPlan();
-    loadShoppingList();
-  }, []);
+    fetchAll().then(
+      (data) => {
+        showAll(data);
+        setStatus("ready");
+      },
+      (err) => {
+        setStatus("failed");
+        setError(errorMessage(err));
+      },
+    );
+  }, [attempt]);
 
   const selectedIds = mealPlan.map((entry) => entry.recipe_id);
   const visibleRecipes = recipes.filter((recipe) =>
@@ -72,13 +106,21 @@ function App() {
   );
 
   async function toggleRecipe(id: number) {
-    if (selectedIds.includes(id)) {
-      await removeFromMealPlan(id);
-    } else {
-      await addToMealPlan(id);
+    // Dupla kattintásnál a második kattintást kihagyjuk, amíg az első fut.
+    if (togglingIds.current.has(id)) return;
+    togglingIds.current.add(id);
+    try {
+      if (selectedIds.includes(id)) {
+        await removeFromMealPlan(id);
+      } else {
+        await addToMealPlan(id);
+      }
+      await Promise.all([loadMealPlan(), loadShoppingList()]);
+    } catch (err) {
+      showError(err);
+    } finally {
+      togglingIds.current.delete(id);
     }
-    loadMealPlan();
-    loadShoppingList();
   }
 
   function handleDelete(recipe: Recipe) {
@@ -88,11 +130,14 @@ function App() {
   async function confirmDelete() {
     if (!recipeToDelete) return;
 
-    await deleteRecipe(recipeToDelete.id);
+    try {
+      await deleteRecipe(recipeToDelete.id);
+    } catch (err) {
+      showError(err);
+    }
     setRecipeToDelete(null);
-    loadRecipes();
-    loadMealPlan();
-    loadShoppingList();
+    // Hiba után is frissítünk: lehet, hogy a receptet más már törölte.
+    await loadAll().catch(showError);
   }
 
   return (
@@ -145,13 +190,31 @@ function App() {
       </header>
 
       <main className="mx-auto max-w-7xl p-4 sm:p-6 lg:py-8">
-        {view === "shopping" ? (
+        {status === "loading" ? (
+          <p className="py-12 text-center text-stone-500">Betöltés...</p>
+        ) : status === "failed" ? (
+          <div className="py-12 text-center text-stone-500">
+            <p>Az adatok betöltése nem sikerült.</p>
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setStatus("loading");
+                setAttempt(attempt + 1);
+              }}
+              className="mt-3 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+            >
+              Újrapróbálás
+            </button>
+          </div>
+        ) : view === "shopping" ? (
           <ShoppingTrip list={shoppingList} />
         ) : view === "menu" ? (
           <MealPlanner
             recipes={recipes}
             mealPlan={mealPlan}
             onChanged={loadMealPlan}
+            onError={showError}
           />
         ) : (
           <div className="grid items-start gap-8 lg:grid-cols-[1fr_380px]">
@@ -202,7 +265,11 @@ function App() {
             </div>
 
             <div className="hidden lg:block">
-              <ShoppingList list={shoppingList} onChanged={loadShoppingList} />
+              <ShoppingList
+                list={shoppingList}
+                onChanged={loadShoppingList}
+                onError={showError}
+              />
             </div>
           </div>
         )}
@@ -243,7 +310,11 @@ function App() {
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <ShoppingList list={shoppingList} onChanged={loadShoppingList} />
+            <ShoppingList
+              list={shoppingList}
+              onChanged={loadShoppingList}
+              onError={showError}
+            />
           </div>
         </div>
       )}
@@ -255,8 +326,7 @@ function App() {
               recipe={editingRecipe}
               onSaved={() => {
                 setFormOpen(false);
-                loadRecipes();
-                loadShoppingList();
+                loadAll().catch(showError);
               }}
               onCancel={() => setFormOpen(false)}
             />
@@ -272,6 +342,22 @@ function App() {
           onConfirm={confirmDelete}
           onCancel={() => setRecipeToDelete(null)}
         />
+      )}
+
+      {error && (
+        <div
+          role="alert"
+          className="fixed inset-x-4 bottom-4 z-60 mx-auto flex max-w-lg items-center gap-4 rounded-xl bg-red-700 px-4 py-3 text-sm text-white shadow-lg"
+        >
+          <span className="min-w-0 flex-1">{error}</span>
+          <button
+            type="button"
+            onClick={() => setError(null)}
+            className="shrink-0 font-semibold hover:underline"
+          >
+            Bezárás
+          </button>
+        </div>
       )}
     </div>
   );

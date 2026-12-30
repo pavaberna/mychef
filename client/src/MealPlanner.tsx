@@ -20,6 +20,7 @@ type Props = {
   recipes: Recipe[];
   mealPlan: MealPlanEntry[];
   onChanged: () => Promise<void>;
+  onError: (error: unknown) => void;
 };
 
 function toDateString(date: Date) {
@@ -123,7 +124,12 @@ function DropZone({
 
 type PendingMove = { recipeId: number; date: string | null };
 
-export function MealPlanner({ recipes, mealPlan, onChanged }: Props) {
+export function MealPlanner({
+  recipes,
+  mealPlan,
+  onChanged,
+  onError,
+}: Props) {
   const [startDay, setStartDay] = useState(() =>
     Number(localStorage.getItem(START_DAY_KEY) ?? 1),
   );
@@ -185,9 +191,15 @@ export function MealPlanner({ recipes, mealPlan, onChanged }: Props) {
     if (!entry || planDateOf(entry) === date) return;
 
     setPending({ recipeId, date });
-    await setMealPlanDate(recipeId, date);
-    await onChanged();
-    setPending(null);
+    try {
+      await setMealPlanDate(recipeId, date);
+      await onChanged();
+    } catch (err) {
+      onError(err);
+    } finally {
+      // Hiba esetén a recept visszaugrik a mentett helyére.
+      setPending(null);
+    }
   }
 
   const activeRecipe = recipes.find((recipe) => recipe.id === activeId);

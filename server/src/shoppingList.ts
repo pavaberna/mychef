@@ -1,5 +1,7 @@
-import { pool } from "./db";
+import { pool, withTransaction } from "./db";
+import { HttpError } from "./errors";
 import { sumIngredients, toBaseUnit, toDisplayUnit } from "./units";
+import type { OrderItem } from "./validation";
 
 const BASE_UNITS: Record<string, string> = { tömeg: "g", térfogat: "ml" };
 
@@ -80,13 +82,16 @@ export async function getShoppingList() {
 }
 
 export async function removeShoppingItem(ingredientId: number) {
-  await pool.query("DELETE FROM shopping_adjustment WHERE ingredient_id = $1", [
-    ingredientId,
-  ]);
-  await pool.query(
-    "INSERT INTO shopping_removed (ingredient_id) VALUES ($1) ON CONFLICT DO NOTHING",
-    [ingredientId],
-  );
+  await withTransaction(async (client) => {
+    await client.query(
+      "DELETE FROM shopping_adjustment WHERE ingredient_id = $1",
+      [ingredientId],
+    );
+    await client.query(
+      "INSERT INTO shopping_removed (ingredient_id) VALUES ($1) ON CONFLICT DO NOTHING",
+      [ingredientId],
+    );
+  });
 }
 
 export async function restoreShoppingItems() {
@@ -144,10 +149,13 @@ export async function updateCustomItem(
   quantity: number | null,
   unit: string | null,
 ) {
-  await pool.query(
+  const result = await pool.query(
     "UPDATE shopping_custom SET quantity = $1, unit = $2 WHERE id = $3",
     [quantity, unit, id],
   );
+  if (result.rowCount === 0) {
+    throw new HttpError(404, "Ez a tétel már nincs a listán");
+  }
 }
 
 export async function setIngredientQuantity(
@@ -155,6 +163,13 @@ export async function setIngredientQuantity(
   quantity: number,
   unit: string | null,
 ) {
+  // A 0 mennyiségű tétel eltűnne a listáról, és nem lehetne visszahozni.
+  // Levételként kezeljük, így a "visszaállítás" ezt is visszahozza.
+  if (quantity === 0) {
+    await removeShoppingItem(ingredientId);
+    return;
+  }
+
   const lines = await pool.query(
     `${PLANNED_LINES} WHERE ri.ingredient_id = $1`,
     [ingredientId],
@@ -192,15 +207,16 @@ export async function deleteCustomItem(id: number) {
   await pool.query("DELETE FROM shopping_custom WHERE id = $1", [id]);
 }
 
-export async function saveShoppingOrder(items: { type: string; id: number }[]) {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
+export async function saveShoppingOrder(items: OrderItem[]) {
+  await withTransaction(async (client) => {
     await client.query("DELETE FROM shopping_order");
     for (const [index, item] of items.entries()) {
       if (item.type === "ingredient") {
+        // A SELECT miatt a közben törölt hozzávalót egyszerűen kihagyja.
         await client.query(
-          "INSERT INTO shopping_order (ingredient_id, position) VALUES ($1, $2) ON CONFLICT (ingredient_id) DO NOTHING",
+          `INSERT INTO shopping_order (ingredient_id, position)
+           SELECT id, $2 FROM ingredients WHERE id = $1
+           ON CONFLICT (ingredient_id) DO NOTHING`,
           [item.id, index],
         );
       } else {
@@ -210,11 +226,5 @@ export async function saveShoppingOrder(items: { type: string; id: number }[]) {
         );
       }
     }
-    await client.query("COMMIT");
-  } catch (error) {
-    await client.query("ROLLBACK");
-    throw error;
-  } finally {
-    client.release();
-  }
+  });
 }
