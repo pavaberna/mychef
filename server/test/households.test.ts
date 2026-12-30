@@ -21,7 +21,13 @@ const TABLES = [
 ];
 
 // Nem háztartáshoz tartoznak, csak a belépést kezelő kód látja őket.
-const AUTH_TABLES = ["users", "user_identities", "sessions"];
+const AUTH_TABLES = [
+  "users",
+  "user_identities",
+  "sessions",
+  "app_settings",
+  "access_requests",
+];
 
 let app: TestApp;
 

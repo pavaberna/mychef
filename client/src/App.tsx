@@ -12,10 +12,12 @@ import {
   errorMessage,
 } from "./api";
 import { AccountMenu } from "./AccountMenu";
+import { AdminPage } from "./AdminPage";
 import { ShoppingList } from "./ShoppingList";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { RecipeCard } from "./RecipeCard";
 import { RecipeForm } from "./RecipeForm";
+import { HouseholdPage } from "./HouseholdPage";
 import { MealPlanner } from "./MealPlanner";
 import { Modal } from "./Modal";
 import { SearchField } from "./SearchField";
@@ -43,11 +45,15 @@ function navClass(active: boolean) {
 
 type Props = {
   user: User;
+  pendingRequests: number;
+  onRequestsChanged: () => void;
   onSignOut: () => Promise<void>;
 };
 
-function App({ user, onSignOut }: Props) {
-  const [view, setView] = useState<"recipes" | "menu" | "shopping">("recipes");
+function App({ user, pendingRequests, onRequestsChanged, onSignOut }: Props) {
+  const [view, setView] = useState<
+    "recipes" | "menu" | "shopping" | "household" | "admin"
+  >("recipes");
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [search, setSearch] = useState("");
   // null = a mai nap. Itt tároljuk, hogy a nézetek között váltva megmaradjon.
@@ -214,13 +220,23 @@ function App({ user, onSignOut }: Props) {
           </button>
           <AccountMenu
             user={user}
+            pendingRequests={pendingRequests}
+            onOpenHousehold={() => setView("household")}
+            onOpenAdmin={() => setView("admin")}
             onSignOut={() => onSignOut().catch(showError)}
           />
         </div>
       </header>
 
       <main className="mx-auto max-w-7xl p-4 sm:p-6 lg:py-8">
-        {status === "loading" ? (
+        {view === "admin" ? (
+          <AdminPage
+            onError={showError}
+            onRequestsChanged={onRequestsChanged}
+          />
+        ) : view === "household" ? (
+          <HouseholdPage user={user} onError={showError} />
+        ) : status === "loading" ? (
           <p className="py-12 text-center text-stone-500">Betöltés...</p>
         ) : status === "failed" ? (
           <div className="py-12 text-center text-stone-500">

@@ -172,3 +172,72 @@ const credentialSchema = z.object(
 );
 export const parseCredential = (body: unknown) =>
   credentialSchema.parse(body).credential;
+
+const householdNameSchema = z
+  .string("A háztartás neve kötelező")
+  .trim()
+  .min(1, "A háztartás neve kötelező")
+  .max(60, "A háztartás neve legfeljebb 60 karakter lehet");
+
+// Meglévő háztartás, vagy egy új, amelyet majd a kezelője nevez el.
+const householdSchema = z.union(
+  [z.strictObject({ id: idSchema }), z.strictObject({ new: z.literal(true) })],
+  "Válassz háztartást",
+);
+export type HouseholdChoice = z.infer<typeof householdSchema>;
+
+const emailSchema = z
+  .string("Hibás e-mail-cím")
+  .trim()
+  .toLowerCase()
+  .max(254, "Hibás e-mail-cím")
+  .pipe(z.email("Hibás e-mail-cím"));
+
+const memberSchema = z.object({ email: emailSchema }, "Hibás kérés");
+export const parseEmail = (body: unknown) => memberSchema.parse(body).email;
+
+const newUserSchema = z.object(
+  { email: emailSchema, household: householdSchema },
+  "Hibás kérés",
+);
+export const parseNewUser = (body: unknown) => newUserSchema.parse(body);
+
+const inviteLimitSchema = z.object(
+  {
+    limit: z
+      .number("Hibás tagkeret")
+      .int("Hibás tagkeret")
+      .min(0, "Hibás tagkeret")
+      .max(20, "A tagkeret legfeljebb 20 lehet"),
+  },
+  "Hibás kérés",
+);
+export const parseInviteLimit = (body: unknown) =>
+  inviteLimitSchema.parse(body).limit;
+
+const householdChoiceSchema = z.object(
+  { household: householdSchema },
+  "Hibás kérés",
+);
+export const parseHousehold = (body: unknown) =>
+  householdChoiceSchema.parse(body).household;
+
+const householdRenameSchema = z.object(
+  { name: householdNameSchema },
+  "Hibás kérés",
+);
+export const parseHouseholdName = (body: unknown) =>
+  householdRenameSchema.parse(body).name;
+
+const activeSchema = z.object(
+  { active: z.boolean("Hibás kérés") },
+  "Hibás kérés",
+);
+export const parseActive = (body: unknown) => activeSchema.parse(body).active;
+
+const registrationSchema = z.object(
+  { open: z.boolean("Hibás kérés") },
+  "Hibás kérés",
+);
+export const parseRegistration = (body: unknown) =>
+  registrationSchema.parse(body).open;

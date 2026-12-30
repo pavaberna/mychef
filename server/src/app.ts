@@ -9,10 +9,12 @@ import multer from "multer";
 import { ZodError } from "zod";
 import { addCookedDate, archivePastMeals, removeCookedDate } from "./cookLog";
 import { addCustomUnit, deleteCustomUnit, getCustomUnits } from "./customUnits";
+import { adminRoutes } from "./admin";
 import { authRoutes, rejectForeignRequests, requireUser } from "./auth";
 import { getDatabaseTime, type Db } from "./db";
 import { HttpError } from "./errors";
 import type { VerifyCredential } from "./google";
+import { householdRoutes } from "./households";
 import {
   addToMealPlan,
   getMealPlan,
@@ -80,6 +82,9 @@ export function createApp(options: {
   // Innentől minden API-kérés és kép belépéshez kötött, és a belépett
   // felhasználó háztartásának nevében fut.
   app.use(["/api", "/uploads"], requireUser);
+
+  app.use("/api/admin", adminRoutes());
+  app.use("/api/household", householdRoutes());
 
   app.use(
     "/uploads",
@@ -268,9 +273,10 @@ export function createApp(options: {
 
     const known = toHttpError(error);
     if (!known) console.error(`${req.method} ${req.path} sikertelen:`, error);
-    res
-      .status(known?.status ?? 500)
-      .json({ error: known?.message ?? "Váratlan hiba történt a szerveren" });
+    res.status(known?.status ?? 500).json({
+      ...known?.details,
+      error: known?.message ?? "Váratlan hiba történt a szerveren",
+    });
   });
 
   return app;

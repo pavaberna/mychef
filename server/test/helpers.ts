@@ -82,8 +82,10 @@ export async function startTestApp() {
 
   async function addUser(household: number, email: string, active = true) {
     const { rows } = await pool.query(
-      `INSERT INTO users (household_id, email, email_key, active)
-       VALUES ($1, $2, $3, $4) RETURNING id`,
+      `INSERT INTO users (household_id, email, email_key, active, is_owner)
+       VALUES ($1, $2, $3, $4, NOT EXISTS (
+         SELECT 1 FROM users WHERE household_id = $1 AND is_owner
+       )) RETURNING id`,
       [household, email, emailKey(email), active],
     );
     return rows[0].id as number;
@@ -131,10 +133,13 @@ export async function startTestApp() {
   async function resetHouseholds() {
     cookies.clear();
     await pool.query("DELETE FROM users");
+    await pool.query("DELETE FROM access_requests");
+    await pool.query("UPDATE app_settings SET registration_open = false");
     await pool.query("DELETE FROM households");
     await pool.query(
       "INSERT INTO households (id, name) VALUES (1, 'Anna'), (2, 'Béla')",
     );
+    await pool.query("SELECT setval('households_id_seq', 2)");
   }
 
   return {

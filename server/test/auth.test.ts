@@ -78,9 +78,11 @@ test("csak a felvett cím léphet be", async () => {
   assert.equal(anna.status, 200);
   assert.deepEqual(Object.keys(anna.body.user).sort(), [
     "email",
+    "householdId",
     "id",
     "isAdmin",
     "name",
+    "needsSetup",
   ]);
   assert.equal(anna.body.user.isAdmin, false);
   const session = await app.send("GET", "/api/auth/session", {
@@ -249,6 +251,18 @@ test("az admin mindig be tud lépni", async () => {
   assert.equal(await count("users"), 1);
   const { body } = await app.login({ email: "anna@gmail.com" });
   assert.equal(body.user.isAdmin, true);
+
+  // Ha az .env-be másik cím kerül, a régi admin sima felhasználó lesz.
+  await app.pool.query("UPDATE users SET household_id = 2");
+  await app.pool.query("DELETE FROM households WHERE id = 1");
+  await app.users.ensureAdmin("peti@gmail.com");
+  const { rows } = await app.pool.query(
+    "SELECT email, is_admin, household_id FROM users ORDER BY id",
+  );
+  assert.deepEqual(rows, [
+    { email: "anna@gmail.com", is_admin: false, household_id: 2 },
+    { email: "peti@gmail.com", is_admin: true, household_id: 2 },
+  ]);
 });
 
 test("biztonsági fejlécek", async () => {

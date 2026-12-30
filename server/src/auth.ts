@@ -6,11 +6,17 @@ import {
   type Response,
 } from "express";
 import { rateLimit } from "express-rate-limit";
+import {
+  countPendingRequests,
+  requestAccess,
+  requestState,
+} from "./accessRequests";
 import { householdDb } from "./db";
 import { HttpError } from "./errors";
 import type { GoogleProfile, VerifyCredential } from "./google";
 import {
   SESSION_DAYS,
+  UnknownAccountError,
   extendSession,
   findSession,
   signIn,
@@ -58,7 +64,7 @@ async function currentUser(req: Request, res: Response) {
     await extendSession(token);
     setToken(res, token);
   }
-  return session.user;
+  return { user: session.user, token };
 }
 
 // Más weboldalról (és más aldomainről) indított módosítást nem fogadunk el,
@@ -85,9 +91,11 @@ export async function requireUser(
   res: Response,
   next: NextFunction,
 ) {
-  const user = await currentUser(req, res);
-  if (!user) throw new HttpError(401, "Jelentkezz be a folytatáshoz");
+  const current = await currentUser(req, res);
+  if (!current) throw new HttpError(401, "Jelentkezz be a folytatáshoz");
+  const { user, token } = current;
   res.locals.user = user;
+  res.locals.token = token;
   res.locals.db = householdDb(user.householdId);
   // Személyes adat: megosztott gyorsítótár nem tárolhatja.
   res.set("Cache-Control", "private, no-cache");
@@ -95,12 +103,25 @@ export async function requireUser(
 }
 
 // Csak az kerüljön a böngészőbe, amire a felületnek szüksége van.
-const publicUser = ({ id, email, name, isAdmin }: User) => ({
-  id,
-  email,
-  name,
-  isAdmin,
+const publicUser = (user: User) => ({
+  id: user.id,
+  householdId: user.householdId,
+  email: user.email,
+  name: user.name,
+  isAdmin: user.isAdmin,
+  needsSetup: user.needsSetup,
 });
+
+const limiter = (windowMinutes: number, limit: number, message: string) =>
+  rateLimit({
+    windowMs: windowMinutes * 60 * 1000,
+    limit,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: () => {
+      throw new HttpError(429, message);
+    },
+  });
 
 export function authRoutes(options: {
   googleClientId: string;
@@ -113,45 +134,53 @@ export function authRoutes(options: {
   });
 
   router.get("/session", async (req, res) => {
-    const user = await currentUser(req, res);
+    const user = (await currentUser(req, res))?.user;
     res.json({
-      user: user && publicUser(user),
+      user: user ? publicUser(user) : null,
       googleClientId: options.googleClientId,
+      pendingRequests: user?.isAdmin ? await countPendingRequests() : 0,
     });
   });
 
+  async function readProfile(req: Request): Promise<GoogleProfile> {
+    const credential = parseCredential(req.body);
+    try {
+      return await options.verifyCredential(credential);
+    } catch (error) {
+      console.warn("Google-belépés elutasítva:", (error as Error).message);
+      throw new HttpError(401, "A Google-belépés nem sikerült, próbáld újra");
+    }
+  }
+
   router.post(
     "/google",
-    rateLimit({
-      windowMs: 15 * 60 * 1000,
-      limit: 30,
-      standardHeaders: true,
-      legacyHeaders: false,
-      handler: () => {
-        throw new HttpError(
-          429,
-          "Túl sok belépési kísérlet, próbáld újra negyedóra múlva",
-        );
-      },
-    }),
+    limiter(15, 30, "Túl sok belépési kísérlet, próbáld újra negyedóra múlva"),
     async (req, res) => {
-      const credential = parseCredential(req.body);
-      let profile: GoogleProfile;
-      try {
-        profile = await options.verifyCredential(credential);
-      } catch (error) {
-        console.warn("Google-belépés elutasítva:", (error as Error).message);
-        throw new HttpError(401, "A Google-belépés nem sikerült, próbáld újra");
-      }
-
+      const profile = await readProfile(req);
       const oldToken = readToken(req);
       const { token, user } = await signIn(
         profile,
         req.get("user-agent") ?? null,
-      );
+      ).catch(async (error: unknown) => {
+        if (!(error instanceof UnknownAccountError)) throw error;
+        throw new HttpError(error.status, error.message, {
+          request: await requestState(profile),
+        });
+      });
       if (oldToken) await signOut(oldToken);
       setToken(res, token);
       res.json({ user: publicUser(user) });
+    },
+  );
+
+  // Hozzáférés kérése. Ugyanazt a Google-igazolást küldi, mint a belépés, így
+  // csak valódi, saját Google-fiókkal lehet kérni.
+  router.post(
+    "/request",
+    limiter(60, 5, "Túl sok kérelem, próbáld újra egy óra múlva"),
+    async (req, res) => {
+      await requestAccess(await readProfile(req));
+      res.status(204).send();
     },
   );
 

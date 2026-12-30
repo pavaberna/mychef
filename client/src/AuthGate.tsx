@@ -3,6 +3,7 @@ import App from "./App";
 import { fetchSession, setSignedOutHandler, signOut } from "./api";
 import { LoginPage } from "./LoginPage";
 import { Modal } from "./Modal";
+import { SetupWizard } from "./SetupWizard";
 import type { Session } from "./types";
 
 // Eldönti, hogy a belépőoldal vagy maga az app látszik.
@@ -65,9 +66,22 @@ export function AuthGate() {
 
   const { user, googleClientId } = session;
 
+  function refreshSession() {
+    fetchSession().then(
+      (fresh) => {
+        if (fresh.user) setSession(fresh);
+      },
+      () => {
+        // Csak a jelvény száma marad régi.
+      },
+    );
+  }
+
   function handleSignedIn(newUser: NonNullable<Session["user"]>) {
-    setSession({ user: newUser, googleClientId });
+    setSession({ user: newUser, googleClientId, pendingRequests: 0 });
     setExpired(false);
+    // A függő kérelmek számát a belépés válasza nem tartalmazza.
+    if (newUser.isAdmin) refreshSession();
   }
 
   if (!user) {
@@ -80,18 +94,35 @@ export function AuthGate() {
     );
   }
 
+  async function handleSignOut() {
+    await signOut();
+    setSession({ user: null, googleClientId, pendingRequests: 0 });
+    setExpired(false);
+  }
+
+  // A key miatt más felhasználónál vagy háztartásnál tiszta lappal indul.
+  const key = `${user.id}-${user.householdId}`;
+
   return (
     <>
-      {/* A key miatt más felhasználó belépésekor minden tiszta lappal indul. */}
-      <App
-        key={user.id}
-        user={user}
-        onSignOut={async () => {
-          await signOut();
-          setSession({ user: null, googleClientId });
-          setExpired(false);
-        }}
-      />
+      {user.needsSetup ? (
+        <SetupWizard
+          key={key}
+          isAdmin={user.isAdmin}
+          onDone={() =>
+            setSession({ ...session, user: { ...user, needsSetup: false } })
+          }
+          onSignOut={handleSignOut}
+        />
+      ) : (
+        <App
+          key={key}
+          user={user}
+          pendingRequests={session.pendingRequests}
+          onRequestsChanged={refreshSession}
+          onSignOut={handleSignOut}
+        />
+      )}
       {expired && (
         <Modal
           label="Belépés"

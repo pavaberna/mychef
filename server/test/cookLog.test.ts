@@ -163,6 +163,9 @@ test("a migráció újraindításkor nem fut le még egyszer", async () => {
       "002_fozesi_naplo.sql",
       "003_haztartasok.sql",
       "004_felhasznalok.sql",
+      "005_admin.sql",
+      "006_tagkeret.sql",
+      "007_felveheto_tagok.sql",
     ],
   );
 });

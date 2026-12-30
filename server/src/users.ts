@@ -3,9 +3,10 @@ import { authDb } from "./db";
 import { emailKey } from "./email";
 import { HttpError } from "./errors";
 import type { GoogleProfile } from "./google";
+import { ensureOwner } from "./households";
 
 export const SESSION_DAYS = 30;
-const PROVIDER = "google";
+export const PROVIDER = "google";
 
 export type User = {
   id: number;
@@ -14,24 +15,48 @@ export type User = {
   name: string | null;
   picture: string | null;
   isAdmin: boolean;
+  // Ő a háztartás kezelője, de még nem nevezte el: a varázslót kell látnia.
+  needsSetup: boolean;
 };
 
 const USER_COLUMNS = `u.id, u.household_id AS "householdId", u.email, u.name,
-  u.picture, u.is_admin AS "isAdmin"`;
+  u.picture, u.is_admin AS "isAdmin",
+  u.is_owner AND NOT (
+    SELECT setup_done FROM households h WHERE h.id = u.household_id
+  ) AS "needsSetup"`;
 
 const hashToken = (token: string) =>
   createHash("sha256").update(token).digest("hex");
 
-// Az .env-ben megadott admin mindig be tud lépni, így nem lehet véletlenül
-// mindenkit kizárni. Új telepítésnél az első háztartásba kerül.
+// Az admint mindig az .env jelöli ki, és mindig be tud lépni, így nem lehet
+// véletlenül mindenkit kizárni. Ha másik cím kerül oda, a régi elveszti a jogot.
 export async function ensureAdmin(email: string) {
-  await authDb.query(
-    `INSERT INTO users (household_id, email, email_key, is_admin)
-     VALUES (1, $1, $2, true)
-     ON CONFLICT (email_key) DO UPDATE SET is_admin = true, active = true`,
-    [email.trim().toLowerCase(), emailKey(email)],
-  );
+  const key = emailKey(email);
+  await authDb.transaction(async (client) => {
+    await client.query(
+      "UPDATE users SET is_admin = false WHERE is_admin AND email_key <> $1",
+      [key],
+    );
+    const updated = await client.query(
+      "UPDATE users SET is_admin = true, active = true WHERE email_key = $1",
+      [key],
+    );
+    if (updated.rowCount) return;
+
+    // Új telepítésnél az első háztartásba kerül.
+    const household = await client.query(
+      "SELECT id FROM households ORDER BY id LIMIT 1",
+    );
+    await client.query(
+      `INSERT INTO users (household_id, email, email_key, is_admin)
+       VALUES ($1, $2, $3, true)`,
+      [household.rows[0].id, email.trim().toLowerCase(), key],
+    );
+    await ensureOwner(client, household.rows[0].id);
+  });
 }
+
+export class UnknownAccountError extends HttpError {}
 
 // Csak az léphet be, akit már felvettek. Első belépéskor az e-mail-cím alapján
 // találjuk meg, utána a Google állandó azonosítója alapján.
@@ -64,7 +89,7 @@ export async function signIn(profile: GoogleProfile, userAgent: string | null) {
     }
 
     if (!found.rows[0]?.active) {
-      throw new HttpError(
+      throw new UnknownAccountError(
         403,
         `Ehhez a fiókhoz nincs hozzáférés: ${profile.email}`,
       );
@@ -123,4 +148,12 @@ export async function signOut(token: string) {
   await authDb.query("DELETE FROM sessions WHERE token_hash = $1", [
     hashToken(token),
   ]);
+}
+
+// Minden eszközön kilépteti, kivéve azt, amelyikről a kérés jött.
+export async function signOutEverywhere(userId: number, exceptToken: string) {
+  await authDb.query(
+    "DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2",
+    [userId, hashToken(exceptToken)],
+  );
 }

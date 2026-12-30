@@ -75,12 +75,66 @@ export function itemKey(item: ShoppingItem) {
 
 export type User = {
   id: number;
+  householdId: number;
   email: string;
   name: string | null;
   isAdmin: boolean;
+  // Első belépés: a varázslót kell látnia.
+  needsSetup: boolean;
 };
 
 export type Session = {
   user: User | null;
   googleClientId: string;
+  // Elbírálásra váró kérelmek száma, csak az admin kapja meg.
+  pendingRequests: number;
+};
+
+export type AdminUser = Omit<User, "needsSetup"> & {
+  isOwner: boolean;
+  active: boolean;
+  deviceCount: number;
+  lastSeenAt: string | null;
+};
+
+export type Household = {
+  id: number;
+  name: string;
+  recipeCount: number;
+  // Ennyi embert vehet fel a kezelője maga mellé.
+  inviteLimit: number;
+  // Elnevezte-e már a kezelője az első belépéskor.
+  setupDone: boolean;
+  users: AdminUser[];
+};
+
+export type AccessRequest = {
+  id: number;
+  email: string;
+  name: string | null;
+  rejected: boolean;
+  createdAt: string;
+};
+
+export type AdminOverview = {
+  registrationOpen: boolean;
+  households: Household[];
+  requests: AccessRequest[];
+};
+
+export type HouseholdChoice = { id: number } | { new: true };
+
+export type Member = {
+  id: number;
+  email: string;
+  name: string | null;
+  isOwner: boolean;
+  active: boolean;
+  hasJoined: boolean;
+};
+
+export type MyHousehold = {
+  name: string;
+  inviteLimit: number;
+  members: Member[];
 };

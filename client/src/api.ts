@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
 import {
   UNITS,
+  type AdminOverview,
   type CatalogIngredient,
+  type HouseholdChoice,
   type MealPlanEntry,
+  type MyHousehold,
   type NewRecipeInput,
   type Recipe,
   type Session,
@@ -10,6 +13,16 @@ import {
   type ShoppingListData,
   type User,
 } from "./types";
+
+// A szerver hibaválasza. A request csak elutasított belépésnél van kitöltve.
+export class ApiError extends Error {
+  readonly request?: "allowed" | "pending" | "denied";
+
+  constructor(message: string, request?: ApiError["request"]) {
+    super(message);
+    this.request = request;
+  }
+}
 
 export function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Ismeretlen hiba";
@@ -39,8 +52,12 @@ async function request<T = void>(
     if (response.status === 401) onSignedOut();
     const data = (await response.json().catch(() => null)) as {
       error?: string;
+      request?: ApiError["request"];
     } | null;
-    throw new Error(data?.error ?? `${failMessage} (${response.status})`);
+    throw new ApiError(
+      data?.error ?? `${failMessage} (${response.status})`,
+      data?.request,
+    );
   }
 
   if (response.status === 204) return undefined as T;
@@ -63,6 +80,14 @@ export function signInWithGoogle(credential: string) {
   return request<{ user: User }>(
     "/api/auth/google",
     "A belépés nem sikerült.",
+    json("POST", { credential }),
+  );
+}
+
+export function requestAccess(credential: string) {
+  return request(
+    "/api/auth/request",
+    "A kérelem elküldése nem sikerült.",
     json("POST", { credential }),
   );
 }
@@ -276,3 +301,93 @@ export function useUnits() {
 
   return { units, custom, add, remove };
 }
+
+export function fetchHousehold() {
+  return request<MyHousehold>(
+    "/api/household",
+    "A háztartás lekérése nem sikerült.",
+  );
+}
+
+export function renameHousehold(name: string) {
+  return request(
+    "/api/household",
+    "A név mentése nem sikerült.",
+    json("PUT", { name }),
+  );
+}
+
+export function addMember(email: string) {
+  return request<{ id: number }>(
+    "/api/household/members",
+    "A felvétel nem sikerült.",
+    json("POST", { email }),
+  );
+}
+
+export function removeMember(id: number) {
+  return request(
+    `/api/household/members/${id}`,
+    "Az eltávolítás nem sikerült.",
+    { method: "DELETE" },
+  );
+}
+
+export function fetchAdminOverview() {
+  return request<AdminOverview>(
+    "/api/admin",
+    "A felhasználók lekérése nem sikerült.",
+  );
+}
+
+const ADMIN_FAIL = "A módosítás nem sikerült.";
+
+// Az admin oldal műveletei.
+export const admin = {
+  addUser: (email: string, household: HouseholdChoice) =>
+    request<{ id: number }>(
+      "/api/admin/users",
+      "A felvétel nem sikerült.",
+      json("POST", { email, household }),
+    ),
+  setActive: (id: number, active: boolean) =>
+    request(
+      `/api/admin/users/${id}/active`,
+      ADMIN_FAIL,
+      json("PUT", { active }),
+    ),
+  moveUser: (id: number, household: HouseholdChoice) =>
+    request(
+      `/api/admin/users/${id}/household`,
+      ADMIN_FAIL,
+      json("PUT", { household }),
+    ),
+  signOutUser: (id: number) =>
+    request(`/api/admin/users/${id}/sign-out`, ADMIN_FAIL, { method: "POST" }),
+  deleteUser: (id: number) =>
+    request(`/api/admin/users/${id}`, ADMIN_FAIL, { method: "DELETE" }),
+  renameHousehold: (id: number, name: string) =>
+    request(`/api/admin/households/${id}`, ADMIN_FAIL, json("PUT", { name })),
+  setInviteLimit: (id: number, limit: number) =>
+    request(
+      `/api/admin/households/${id}/limit`,
+      ADMIN_FAIL,
+      json("PUT", { limit }),
+    ),
+  deleteHousehold: (id: number) =>
+    request(`/api/admin/households/${id}`, ADMIN_FAIL, { method: "DELETE" }),
+  setRegistrationOpen: (open: boolean) =>
+    request("/api/admin/registration", ADMIN_FAIL, json("PUT", { open })),
+  approveRequest: (id: number, household: HouseholdChoice) =>
+    request(
+      `/api/admin/requests/${id}/approve`,
+      ADMIN_FAIL,
+      json("POST", { household }),
+    ),
+  rejectRequest: (id: number) =>
+    request(`/api/admin/requests/${id}/reject`, ADMIN_FAIL, {
+      method: "POST",
+    }),
+  deleteRequest: (id: number) =>
+    request(`/api/admin/requests/${id}`, ADMIN_FAIL, { method: "DELETE" }),
+};
