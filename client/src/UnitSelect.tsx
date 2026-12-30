@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { Check, X } from "lucide-react";
 import { addUnit, deleteUnit, errorMessage, type useUnits } from "./api";
+import { Modal } from "./Modal";
 
 const NEW_UNIT = "__new__";
 const MANAGE_UNITS = "__manage__";
@@ -30,56 +30,49 @@ function ManageUnits({
     }
   }
 
-  return createPortal(
-    <div
-      onClick={(e) => {
-        e.stopPropagation();
-        onClose();
-      }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+  return (
+    <Modal
+      label="Saját mértékegységek"
+      onClose={onClose}
+      className="items-center justify-center p-4"
+      panelClassName="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl"
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl"
-      >
-        <h2 className="text-lg font-semibold text-stone-800">
-          Saját mértékegységek
-        </h2>
+      <h2 className="text-lg font-semibold text-stone-800">
+        Saját mértékegységek
+      </h2>
 
-        {unitList.custom.length === 0 ? (
-          <p className="mt-2 text-stone-500">Nincs saját mértékegységed.</p>
-        ) : (
-          <ul className="mt-3 divide-y divide-stone-100">
-            {unitList.custom.map((unit) => (
-              <li key={unit} className="flex items-center justify-between py-2">
-                <span className="text-stone-800">{unit}</span>
-                <button
-                  type="button"
-                  title="Törlés"
-                  onClick={() => remove(unit)}
-                  className="rounded p-1 text-stone-400 hover:bg-red-50 hover:text-red-600"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+      {unitList.custom.length === 0 ? (
+        <p className="mt-2 text-stone-500">Nincs saját mértékegységed.</p>
+      ) : (
+        <ul className="mt-3 divide-y divide-stone-100">
+          {unitList.custom.map((unit) => (
+            <li key={unit} className="flex items-center justify-between py-2">
+              <span className="text-stone-800">{unit}</span>
+              <button
+                type="button"
+                title="Törlés"
+                onClick={() => remove(unit)}
+                className="rounded p-1 text-stone-400 hover:bg-red-50 hover:text-red-600 pointer-coarse:p-2.5"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
 
-        {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+      {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
 
-        <div className="mt-6 flex justify-end">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg px-4 py-2 text-stone-600 hover:bg-stone-100"
-          >
-            Bezárás
-          </button>
-        </div>
+      <div className="mt-6 flex justify-end">
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded-lg px-4 py-2 text-stone-600 hover:bg-stone-100"
+        >
+          Bezárás
+        </button>
       </div>
-    </div>,
-    document.body,
+    </Modal>
   );
 }
 
@@ -139,7 +132,11 @@ export function UnitSelect({ value, unitList, onChange, className }: Props) {
               e.preventDefault();
               save();
             }
-            if (e.key === "Escape") cancel();
+            if (e.key === "Escape") {
+              // Csak a mezőt zárja be, a körülötte lévő ablakot ne.
+              e.preventDefault();
+              cancel();
+            }
           }}
           placeholder="pl. üveg"
           className={className}
@@ -148,7 +145,7 @@ export function UnitSelect({ value, unitList, onChange, className }: Props) {
           type="button"
           title="Mentés"
           onClick={save}
-          className="shrink-0 rounded p-1 text-emerald-600 hover:bg-emerald-50"
+          className="shrink-0 rounded p-1 text-emerald-600 hover:bg-emerald-50 pointer-coarse:p-2.5"
         >
           <Check className="h-4 w-4" />
         </button>
@@ -156,7 +153,7 @@ export function UnitSelect({ value, unitList, onChange, className }: Props) {
           type="button"
           title="Mégse"
           onClick={cancel}
-          className="shrink-0 rounded p-1 text-stone-400 hover:bg-stone-100"
+          className="shrink-0 rounded p-1 text-stone-400 hover:bg-stone-100 pointer-coarse:p-2.5"
         >
           <X className="h-4 w-4" />
         </button>

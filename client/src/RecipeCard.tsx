@@ -101,7 +101,7 @@ export function RecipeCard({
                   e.stopPropagation();
                   onEdit();
                 }}
-                className="rounded-lg p-1.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700"
+                className="rounded-lg p-1.5 text-stone-400 hover:bg-stone-100 hover:text-stone-700 pointer-coarse:p-2.5"
               >
                 <Pencil className="h-4 w-4" />
               </button>
@@ -112,7 +112,7 @@ export function RecipeCard({
                   e.stopPropagation();
                   onDelete();
                 }}
-                className="rounded-lg p-1.5 text-stone-400 hover:bg-red-50 hover:text-red-600"
+                className="rounded-lg p-1.5 text-stone-400 hover:bg-red-50 hover:text-red-600 pointer-coarse:p-2.5"
               >
                 <Trash2 className="h-4 w-4" />
               </button>

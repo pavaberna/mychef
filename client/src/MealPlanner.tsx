@@ -14,37 +14,18 @@ import {
 } from "@dnd-kit/core";
 import { ChevronLeft, ChevronRight, GripVertical, Plus } from "lucide-react";
 import { setMealPlanDate } from "./api";
+import { DateField } from "./DateField";
+import { addDays, formatRange, parseDate, useToday } from "./dates";
 import type { MealPlanEntry, Recipe } from "./types";
 
 type Props = {
   recipes: Recipe[];
   mealPlan: MealPlanEntry[];
+  start: string | null;
+  onStartChange: (start: string | null) => void;
   onChanged: () => Promise<void>;
   onError: (error: unknown) => void;
 };
-
-function toDateString(date: Date) {
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${date.getFullYear()}-${month}-${day}`;
-}
-
-const DAY_NAMES = [
-  "vasárnap",
-  "hétfő",
-  "kedd",
-  "szerda",
-  "csütörtök",
-  "péntek",
-  "szombat",
-];
-const START_DAY_KEY = "mychef-week-start";
-
-function getWeekStart(date: Date, startDay: number) {
-  const start = new Date(date);
-  start.setDate(date.getDate() - ((date.getDay() - startDay + 7) % 7));
-  return start;
-}
 
 function RecipeChip({
   recipe,
@@ -127,21 +108,22 @@ type PendingMove = { recipeId: number; date: string | null };
 export function MealPlanner({
   recipes,
   mealPlan,
+  start,
+  onStartChange,
   onChanged,
   onError,
 }: Props) {
-  const [startDay, setStartDay] = useState(() =>
-    Number(localStorage.getItem(START_DAY_KEY) ?? 1),
-  );
-  const [weekStart, setWeekStart] = useState(() =>
-    getWeekStart(new Date(), startDay),
+  const today = useToday();
+  const firstDay = start ?? today;
+  const days = Array.from({ length: 7 }, (_, index) =>
+    addDays(firstDay, index),
   );
 
-  function changeStartDay(day: number) {
-    setStartDay(day);
-    localStorage.setItem(START_DAY_KEY, String(day));
-    setWeekStart(getWeekStart(new Date(), day));
+  function changeStart(date: string) {
+    // A mai napot nem rögzítjük, így éjfél után magától továbblép.
+    onStartChange(date === today ? null : date);
   }
+
   const [activeId, setActiveId] = useState<number | null>(null);
   const [pending, setPending] = useState<PendingMove | null>(null);
   const sensors = useSensors(
@@ -150,13 +132,6 @@ export function MealPlanner({
       activationConstraint: { delay: 200, tolerance: 5 },
     }),
   );
-
-  const days = Array.from({ length: 7 }, (_, index) => {
-    const day = new Date(weekStart);
-    day.setDate(weekStart.getDate() + index);
-    return day;
-  });
-  const today = toDateString(new Date());
 
   function planDateOf(entry: MealPlanEntry) {
     return pending?.recipeId === entry.recipe_id
@@ -169,12 +144,6 @@ export function MealPlanner({
       .filter((entry) => planDateOf(entry) === date)
       .map((entry) => recipes.find((recipe) => recipe.id === entry.recipe_id))
       .filter((recipe) => recipe !== undefined);
-  }
-
-  function changeWeek(offset: number) {
-    const next = new Date(weekStart);
-    next.setDate(weekStart.getDate() + offset * 7);
-    setWeekStart(next);
   }
 
   function handleDragStart(event: DragStartEvent) {
@@ -205,15 +174,6 @@ export function MealPlanner({
   const activeRecipe = recipes.find((recipe) => recipe.id === activeId);
 
   const unplanned = recipesOn(null);
-  const weekLabel = `${days[0].toLocaleDateString("hu-HU", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  })} – ${days[6].toLocaleDateString("hu-HU", {
-    month: "long",
-    day: "numeric",
-  })}`;
-
   return (
     <DndContext
       sensors={sensors}
@@ -259,47 +219,52 @@ export function MealPlanner({
           )}
         </DropZone>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white px-5 py-4 shadow-sm ring-1 ring-stone-200">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white px-3 py-4 shadow-sm sm:px-5 ring-1 ring-stone-200">
+          <div className="flex w-full items-center justify-between gap-1 sm:w-auto sm:gap-2">
             <button
               type="button"
               title="Előző hét"
-              onClick={() => changeWeek(-1)}
-              className="rounded-lg p-1.5 text-stone-600 hover:bg-stone-100"
+              onClick={() => changeStart(addDays(firstDay, -7))}
+              className="rounded-lg p-1.5 text-stone-600 hover:bg-stone-100 pointer-coarse:p-2.5"
             >
               <ChevronLeft className="h-5 w-5" />
             </button>
-            <span className="font-bold text-stone-900 sm:text-lg">
-              {weekLabel}
+            <span className="text-center text-[clamp(0.75rem,3.9vw,1rem)] font-bold whitespace-nowrap text-stone-900 sm:text-lg">
+              {formatRange(days[0], days[6])}
             </span>
             <button
               type="button"
               title="Következő hét"
-              onClick={() => changeWeek(1)}
-              className="rounded-lg p-1.5 text-stone-600 hover:bg-stone-100"
+              onClick={() => changeStart(addDays(firstDay, 7))}
+              className="rounded-lg p-1.5 text-stone-600 hover:bg-stone-100 pointer-coarse:p-2.5"
             >
               <ChevronRight className="h-5 w-5" />
             </button>
           </div>
-          <label className="flex items-center gap-2 text-sm text-stone-500">
-            A hét kezdőnapja:
-            <select
-              value={startDay}
-              onChange={(e) => changeStartDay(Number(e.target.value))}
-              className="rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-sm font-medium text-stone-800"
-            >
-              {[1, 2, 3, 4, 5, 6, 0].map((day) => (
-                <option key={day} value={day}>
-                  {DAY_NAMES[day]}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="flex w-full min-w-0 items-center justify-end gap-2 sm:w-auto">
+            {firstDay !== today && (
+              <button
+                type="button"
+                onClick={() => onStartChange(null)}
+                className="rounded-lg px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50"
+              >
+                Ma
+              </button>
+            )}
+            <label className="flex min-w-0 flex-1 items-center gap-2 text-sm whitespace-nowrap text-stone-500">
+              Kezdő nap:
+              <DateField
+                value={firstDay}
+                onChange={changeStart}
+                className="min-w-0 flex-1 rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-sm font-medium text-stone-800"
+              />
+            </label>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-3 md:grid-cols-7">
-          {days.map((day) => {
-            const date = toDateString(day);
+          {days.map((date) => {
+            const day = parseDate(date);
             const isToday = date === today;
             const dayRecipes = recipesOn(date);
 
@@ -317,7 +282,7 @@ export function MealPlanner({
                   }`
                 }
               >
-                <div className="w-16 shrink-0 md:mb-3 md:w-auto md:border-b md:border-stone-100 md:pb-3 md:text-center">
+                <div className="w-18 shrink-0 whitespace-nowrap md:mb-3 md:w-auto md:border-b md:border-stone-100 md:pb-3 md:text-center">
                   <div
                     className={`text-xs font-semibold uppercase ${
                       isToday ? "text-emerald-700" : "text-stone-400"

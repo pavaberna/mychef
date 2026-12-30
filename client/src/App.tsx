@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChefHat, Plus, Search, ShoppingCart, X } from "lucide-react";
+import { ChefHat, Plus, ShoppingCart, X } from "lucide-react";
 import {
   addToMealPlan,
   fetchMealPlan,
@@ -14,7 +14,10 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { RecipeCard } from "./RecipeCard";
 import { RecipeForm } from "./RecipeForm";
 import { MealPlanner } from "./MealPlanner";
+import { Modal } from "./Modal";
+import { SearchField } from "./SearchField";
 import { ShoppingTrip } from "./ShoppingTrip";
+import { normalize } from "./text";
 import type { MealPlanEntry, Recipe, ShoppingListData } from "./types";
 
 async function fetchAll() {
@@ -38,6 +41,8 @@ function App() {
   const [view, setView] = useState<"recipes" | "menu" | "shopping">("recipes");
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [search, setSearch] = useState("");
+  // null = a mai nap. Itt tároljuk, hogy a nézetek között váltva megmaradjon.
+  const [planStart, setPlanStart] = useState<string | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [editingRecipe, setEditingRecipe] = useState<Recipe | null>(null);
@@ -102,7 +107,7 @@ function App() {
 
   const selectedIds = mealPlan.map((entry) => entry.recipe_id);
   const visibleRecipes = recipes.filter((recipe) =>
-    recipe.name.toLowerCase().includes(search.trim().toLowerCase()),
+    normalize(recipe.name).includes(normalize(search)),
   );
 
   async function toggleRecipe(id: number) {
@@ -213,6 +218,8 @@ function App() {
           <MealPlanner
             recipes={recipes}
             mealPlan={mealPlan}
+            start={planStart}
+            onStartChange={setPlanStart}
             onChanged={loadMealPlan}
             onError={showError}
           />
@@ -226,15 +233,7 @@ function App() {
                     ({recipes.length})
                   </span>
                 </h2>
-                <label className="relative w-full sm:w-64">
-                  <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
-                  <input
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Recept keresése..."
-                    className="w-full rounded-lg border border-stone-200 bg-white py-2 pl-9 pr-3 text-sm"
-                  />
-                </label>
+                <SearchField value={search} onChange={setSearch} />
               </div>
 
               {recipes.length === 0 ? (
@@ -245,9 +244,16 @@ function App() {
                   Még nincs recepted. Kattints ide, és add hozzá az elsőt!
                 </button>
               ) : visibleRecipes.length === 0 ? (
-                <p className="py-12 text-center text-stone-500">
-                  Nincs ilyen nevű recept.
-                </p>
+                <div className="py-12 text-center text-stone-500">
+                  <p>Nincs ilyen nevű recept.</p>
+                  <button
+                    type="button"
+                    onClick={() => setSearch("")}
+                    className="mt-3 font-semibold text-emerald-700 hover:underline"
+                  >
+                    Keresés törlése
+                  </button>
+                </div>
               ) : (
                 <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
                   {visibleRecipes.map((recipe) => (
@@ -292,46 +298,39 @@ function App() {
       )}
 
       {cartOpen && (
-        <div
-          onClick={() => setCartOpen(false)}
-          className="fixed inset-0 z-50 flex items-end bg-black/40 lg:hidden"
+        <Modal
+          label="Bevásárlólista"
+          onClose={() => setCartOpen(false)}
+          className="items-end"
+          panelClassName="max-h-[85dvh] w-full overflow-y-auto overscroll-contain rounded-t-2xl bg-stone-100 p-3"
         >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="max-h-[85vh] w-full overflow-y-auto rounded-t-2xl bg-stone-100 p-3"
-          >
-            <div className="mb-2 flex justify-end">
-              <button
-                type="button"
-                title="Bezárás"
-                onClick={() => setCartOpen(false)}
-                className="rounded-lg p-1.5 text-stone-500 hover:bg-stone-200"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <ShoppingList
-              list={shoppingList}
-              onChanged={loadShoppingList}
-              onError={showError}
-            />
+          <div className="mb-2 flex justify-end">
+            <button
+              type="button"
+              title="Bezárás"
+              onClick={() => setCartOpen(false)}
+              className="rounded-lg p-2.5 text-stone-500 hover:bg-stone-200"
+            >
+              <X className="h-5 w-5" />
+            </button>
           </div>
-        </div>
+          <ShoppingList
+            list={shoppingList}
+            onChanged={loadShoppingList}
+            onError={showError}
+          />
+        </Modal>
       )}
 
       {formOpen && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/40 p-4">
-          <div className="my-8 w-full max-w-3xl">
-            <RecipeForm
-              recipe={editingRecipe}
-              onSaved={() => {
-                setFormOpen(false);
-                loadAll().catch(showError);
-              }}
-              onCancel={() => setFormOpen(false)}
-            />
-          </div>
-        </div>
+        <RecipeForm
+          recipe={editingRecipe}
+          onSaved={() => {
+            setFormOpen(false);
+            loadAll().catch(showError);
+          }}
+          onCancel={() => setFormOpen(false)}
+        />
       )}
 
       {recipeToDelete && (

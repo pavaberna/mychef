@@ -3,3 +3,22 @@
 @theme {
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
 }
+
+/* A görgetősáv helye megmarad, így ablak nyitásakor nem ugrik el az oldal. */
+html {
+  scrollbar-gutter: stable;
+}
+
+/* Az iPhone ránagyít a 16px-nél kisebb betűs mezőkre, és úgy is marad. */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+/* A keresőnek saját törlés gombja van, a böngészőé ne látszódjon mellette. */
+input[type="search"]::-webkit-search-cancel-button {
+  display: none;
+}

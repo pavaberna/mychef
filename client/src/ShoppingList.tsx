@@ -26,6 +26,8 @@ import {
   useUnits,
 } from "./api";
 import { itemKey, type ShoppingItem, type ShoppingListData } from "./types";
+import { QuantityInput } from "./QuantityInput";
+import { formatQuantity, parseQuantity } from "./text";
 import { UnitSelect } from "./UnitSelect";
 
 const MASS_UNITS = ["g", "dkg", "kg"];
@@ -131,11 +133,7 @@ export function ShoppingList({ list, onChanged, onError }: Props) {
     if (!newItem.trim()) return;
 
     const added = await run(() =>
-      addCustomItem(
-        newItem,
-        newQuantity === "" ? null : Number(newQuantity),
-        newUnit || null,
-      ),
+      addCustomItem(newItem, parseQuantity(newQuantity), newUnit || null),
     );
     if (!added) return;
     setNewItem("");
@@ -146,7 +144,7 @@ export function ShoppingList({ list, onChanged, onError }: Props) {
   function startEdit(item: ShoppingItem) {
     setEditing({
       item,
-      quantity: item.quantity === null ? "" : String(item.quantity),
+      quantity: formatQuantity(item.quantity),
       unit: item.unit ?? "",
     });
   }
@@ -155,7 +153,7 @@ export function ShoppingList({ list, onChanged, onError }: Props) {
     e.preventDefault();
     if (editing === null) return;
 
-    const quantity = editing.quantity === "" ? null : Number(editing.quantity);
+    const quantity = parseQuantity(editing.quantity);
     if (editing.item.type === "ingredient" && quantity === null) return;
 
     const saved = await run(() =>
@@ -235,18 +233,18 @@ export function ShoppingList({ list, onChanged, onError }: Props) {
                       onSubmit={saveEdit}
                       className="flex items-center gap-1"
                     >
-                      <input
-                        type="number"
-                        min="0"
-                        step="any"
+                      <QuantityInput
                         autoFocus
                         value={editing.quantity}
-                        onChange={(e) =>
-                          setEditing({ ...editing, quantity: e.target.value })
+                        onChange={(quantity) =>
+                          setEditing({ ...editing, quantity })
                         }
-                        onKeyDown={(e) =>
-                          e.key === "Escape" && setEditing(null)
-                        }
+                        onKeyDown={(e) => {
+                          if (e.key !== "Escape") return;
+                          // Csak a szerkesztést zárja be, a listát ne.
+                          e.preventDefault();
+                          setEditing(null);
+                        }}
                         className="w-16 rounded-md border border-stone-300 px-1.5 py-0.5 text-sm"
                       />
                       <select
@@ -265,7 +263,7 @@ export function ShoppingList({ list, onChanged, onError }: Props) {
                       <button
                         type="submit"
                         title="Mentés"
-                        className="rounded p-1 text-emerald-600 hover:bg-emerald-50"
+                        className="rounded p-1 text-emerald-600 hover:bg-emerald-50 pointer-coarse:p-2.5"
                       >
                         <Check className="h-4 w-4" />
                       </button>
@@ -276,14 +274,14 @@ export function ShoppingList({ list, onChanged, onError }: Props) {
                         type="button"
                         title="Mennyiség módosítása"
                         onClick={() => startEdit(item)}
-                        className={`rounded-md px-2 py-0.5 text-xs font-medium ${
+                        className={`rounded-md px-2 py-0.5 text-xs font-medium pointer-coarse:py-2 ${
                           item.quantity === null
                             ? "text-stone-300 hover:bg-stone-100"
                             : "bg-stone-100 text-stone-600 hover:bg-stone-200"
                         }`}
                       >
                         {item.quantity === null ? (
-                          <span className="text-stone-300 opacity-0 group-hover:opacity-100">
+                          <span className="text-stone-300 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:text-stone-400 pointer-coarse:opacity-100">
                             mennyiség
                           </span>
                         ) : (
@@ -298,7 +296,7 @@ export function ShoppingList({ list, onChanged, onError }: Props) {
                       type="button"
                       title="Levétel a listáról"
                       onClick={() => handleRemove(item)}
-                      className="rounded p-1 text-stone-300 hover:bg-red-50 hover:text-red-600"
+                      className="rounded p-1 text-stone-300 hover:bg-red-50 hover:text-red-600 pointer-coarse:p-2.5 pointer-coarse:text-stone-400"
                     >
                       <X className="h-4 w-4" />
                     </button>
@@ -318,7 +316,7 @@ export function ShoppingList({ list, onChanged, onError }: Props) {
           <button
             type="button"
             onClick={handleRestore}
-            className="font-semibold text-emerald-700 hover:underline"
+            className="font-semibold text-emerald-700 hover:underline pointer-coarse:py-2"
           >
             visszaállítás
           </button>
@@ -336,12 +334,9 @@ export function ShoppingList({ list, onChanged, onError }: Props) {
           className="w-full rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-sm"
         />
         <div className="flex gap-2">
-          <input
-            type="number"
-            min="0"
-            step="any"
+          <QuantityInput
             value={newQuantity}
-            onChange={(e) => setNewQuantity(e.target.value)}
+            onChange={setNewQuantity}
             placeholder="Menny."
             className="min-w-0 flex-1 rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-sm"
           />

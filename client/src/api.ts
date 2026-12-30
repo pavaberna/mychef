@@ -47,10 +47,7 @@ function json(method: string, body: unknown): RequestInit {
 }
 
 export function fetchRecipes() {
-  return request<Recipe[]>(
-    "/api/recipes",
-    "A receptek lekérése nem sikerült.",
-  );
+  return request<Recipe[]>("/api/recipes", "A receptek lekérése nem sikerült.");
 }
 
 function toFormData(
@@ -108,11 +105,9 @@ export function fetchMealPlan() {
 }
 
 export function addToMealPlan(recipeId: number) {
-  return request(
-    `/api/meal-plan/${recipeId}`,
-    "A menübe tétel nem sikerült.",
-    { method: "POST" },
-  );
+  return request(`/api/meal-plan/${recipeId}`, "A menübe tétel nem sikerült.", {
+    method: "POST",
+  });
 }
 
 export function removeFromMealPlan(recipeId: number) {
