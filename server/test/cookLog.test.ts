@@ -158,6 +158,11 @@ test("a migráció újraindításkor nem fut le még egyszer", async () => {
   );
   assert.deepEqual(
     rows.map((row) => row.name),
-    ["001_alap.sql", "002_fozesi_naplo.sql", "003_haztartasok.sql"],
+    [
+      "001_alap.sql",
+      "002_fozesi_naplo.sql",
+      "003_haztartasok.sql",
+      "004_felhasznalok.sql",
+    ],
   );
 });

@@ -56,22 +56,15 @@ export type Db = {
   transaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T>;
 };
 
-// Egy háztartás adatai. A kapcsolatok közösek, ezért minden használat előtt
-// beállítjuk, melyik háztartásé, és utána töröljük.
-export function householdDb(householdId: number): Db {
-  if (!Number.isInteger(householdId) || householdId <= 0) {
-    throw new Error("Hibás háztartás-azonosító");
-  }
-
+// A kapcsolatok közösek, ezért minden használat előtt beállítjuk, minek a
+// nevében dolgozik. A beállítás csak az adott tranzakcióra érvényes.
+function scopedDb(setting: string, value: string): Db {
   async function transaction<T>(work: (client: PoolClient) => Promise<T>) {
     const client = await pool.connect();
     let broken: Error | undefined;
     try {
       await client.query("BEGIN");
-      // A true miatt csak erre a tranzakcióra érvényes, a végén magától törlődik.
-      await client.query("SELECT set_config('app.household_id', $1, true)", [
-        String(householdId),
-      ]);
+      await client.query("SELECT set_config($1, $2, true)", [setting, value]);
       const result = await work(client);
       await client.query("COMMIT");
       return result;
@@ -91,3 +84,14 @@ export function householdDb(householdId: number): Db {
     query: (sql, params) => transaction((client) => client.query(sql, params)),
   };
 }
+
+// Egy háztartás adatai: receptek, listák, menü, napló.
+export function householdDb(householdId: number): Db {
+  if (!Number.isInteger(householdId) || householdId <= 0) {
+    throw new Error("Hibás háztartás-azonosító");
+  }
+  return scopedDb("app.household_id", String(householdId));
+}
+
+// Felhasználók és belépések. A háztartások adatait ez nem látja.
+export const authDb = scopedDb("app.scope", "auth");

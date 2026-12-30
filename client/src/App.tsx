@@ -11,6 +11,7 @@ import {
   fetchShoppingList,
   errorMessage,
 } from "./api";
+import { AccountMenu } from "./AccountMenu";
 import { ShoppingList } from "./ShoppingList";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { RecipeCard } from "./RecipeCard";
@@ -21,7 +22,7 @@ import { SearchField } from "./SearchField";
 import { ShoppingTrip } from "./ShoppingTrip";
 import { useToday } from "./dates";
 import { normalize } from "./text";
-import type { MealPlanEntry, Recipe, ShoppingListData } from "./types";
+import type { MealPlanEntry, Recipe, ShoppingListData, User } from "./types";
 
 async function fetchAll() {
   const [recipes, mealPlan, shoppingList] = await Promise.all([
@@ -33,14 +34,19 @@ async function fetchAll() {
 }
 
 function navClass(active: boolean) {
-  return `-mb-px flex h-full items-center gap-2 border-b-2 text-sm font-medium transition-colors ${
+  return `-mb-px flex h-full items-center gap-2 border-b-2 text-sm font-medium transition-colors max-[359px]:text-xs ${
     active
       ? "border-emerald-700 text-stone-900"
       : "border-transparent text-stone-500 hover:text-stone-800"
   }`;
 }
 
-function App() {
+type Props = {
+  user: User;
+  onSignOut: () => Promise<void>;
+};
+
+function App({ user, onSignOut }: Props) {
   const [view, setView] = useState<"recipes" | "menu" | "shopping">("recipes");
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [search, setSearch] = useState("");
@@ -163,7 +169,7 @@ function App() {
   return (
     <div className="min-h-screen bg-stone-100 text-stone-800">
       <header className="border-b border-stone-200 bg-white">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-8 px-4 sm:px-6">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-2 px-4 sm:gap-x-3 sm:px-6">
           <h1 className="flex h-16 items-center gap-2 text-xl font-bold">
             <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-700 text-white">
               <ChefHat className="h-5 w-5" />
@@ -173,7 +179,7 @@ function App() {
             </span>
           </h1>
 
-          <nav className="order-last flex h-12 w-full gap-6 md:order-none md:h-16 md:w-auto">
+          <nav className="order-last flex h-12 w-full gap-6 max-[389px]:gap-3 md:order-none md:ml-5 md:h-16 md:w-auto">
             <button
               onClick={() => setView("recipes")}
               className={navClass(view === "recipes")}
@@ -203,9 +209,13 @@ function App() {
             onClick={openNewForm}
             className="ml-auto flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-800 sm:px-4"
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-4 w-4 max-[359px]:hidden" />
             Új recept
           </button>
+          <AccountMenu
+            user={user}
+            onSignOut={() => onSignOut().catch(showError)}
+          />
         </div>
       </header>
 

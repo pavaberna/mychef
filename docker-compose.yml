@@ -28,6 +28,8 @@ services:
       DB_USER: mychef
       DB_PASSWORD: mychef
       DB_NAME: mychef
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?hiányzik az .env fájlból (minta - .env.example)}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?hiányzik az .env fájlból (minta - .env.example)}
     volumes:
       - uploads:/app/server/uploads
     ports:

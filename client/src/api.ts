@@ -5,12 +5,20 @@ import {
   type MealPlanEntry,
   type NewRecipeInput,
   type Recipe,
+  type Session,
   type ShoppingItem,
   type ShoppingListData,
+  type User,
 } from "./types";
 
 export function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Ismeretlen hiba";
+}
+
+// Az AuthGate állítja be: akkor fut le, ha a szerver szerint nem vagyunk belépve.
+let onSignedOut = () => {};
+export function setSignedOutHandler(handler: () => void) {
+  onSignedOut = handler;
 }
 
 // Minden kérés ezen megy át. Hiba esetén a szerver üzenetét dobja tovább,
@@ -28,6 +36,7 @@ async function request<T = void>(
   }
 
   if (!response.ok) {
+    if (response.status === 401) onSignedOut();
     const data = (await response.json().catch(() => null)) as {
       error?: string;
     } | null;
@@ -44,6 +53,24 @@ function json(method: string, body: unknown): RequestInit {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   };
+}
+
+export function fetchSession() {
+  return request<Session>("/api/auth/session", "A betöltés nem sikerült.");
+}
+
+export function signInWithGoogle(credential: string) {
+  return request<{ user: User }>(
+    "/api/auth/google",
+    "A belépés nem sikerült.",
+    json("POST", { credential }),
+  );
+}
+
+export function signOut() {
+  return request("/api/auth/logout", "A kijelentkezés nem sikerült.", {
+    method: "POST",
+  });
 }
 
 export function fetchRecipes() {

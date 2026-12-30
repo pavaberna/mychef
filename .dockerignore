@@ -3,3 +3,4 @@
 .git
 server/uploads
 backups/
+.env

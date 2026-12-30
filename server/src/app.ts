@@ -9,8 +9,10 @@ import multer from "multer";
 import { ZodError } from "zod";
 import { addCookedDate, archivePastMeals, removeCookedDate } from "./cookLog";
 import { addCustomUnit, deleteCustomUnit, getCustomUnits } from "./customUnits";
-import { getDatabaseTime, householdDb, type Db } from "./db";
+import { authRoutes, rejectForeignRequests, requireUser } from "./auth";
+import { getDatabaseTime, type Db } from "./db";
 import { HttpError } from "./errors";
+import type { VerifyCredential } from "./google";
 import {
   addToMealPlan,
   getMealPlan,
@@ -25,6 +27,7 @@ import {
   hasImage,
   updateRecipe,
 } from "./recipes";
+import { securityHeaders } from "./security";
 import {
   addCustomItem,
   cleanUpAdjustments,
@@ -50,13 +53,17 @@ import {
 
 // Az útvonalakban nincs try/catch: az Express 5 a hibát továbbadja a fájl
 // végén lévő közös hibakezelőnek.
-//
-// A resolveHousehold mondja meg, melyik háztartásé a kérés.
-export function createApp(
-  resolveHousehold: (req: Request) => number | Promise<number>,
-) {
+export function createApp(options: {
+  googleClientId: string;
+  verifyCredential: VerifyCredential;
+}) {
   const app = express();
   app.disable("x-powered-by");
+  // A fordított proxy (Nginx) adja tovább a látogató címét. Csak belső hálózati
+  // címről fogadjuk el, kívülről nem hamisítható.
+  app.set("trust proxy", "loopback, linklocal, uniquelocal");
+  app.use(securityHeaders);
+  app.use(rejectForeignRequests);
   app.use(express.json());
 
   app.get("/api/health", async (_req, res) => {
@@ -68,17 +75,15 @@ export function createApp(
     }
   });
 
-  // Innentől minden kérés egy háztartás nevében fut.
-  app.use(["/api", "/uploads"], async (req, res, next) => {
-    res.locals.db = householdDb(await resolveHousehold(req));
-    next();
-  });
+  app.use("/api/auth", authRoutes(options));
+
+  // Innentől minden API-kérés és kép belépéshez kötött, és a belépett
+  // felhasználó háztartásának nevében fut.
+  app.use(["/api", "/uploads"], requireUser);
 
   app.use(
     "/uploads",
     async (req, res, next) => {
-      // Megosztott gyorsítótár ne őrizze meg más számára.
-      res.set("Cache-Control", "private, no-cache");
       res.set("X-Content-Type-Options", "nosniff");
       if (!(await hasImage(dbOf(res), `/uploads${req.path}`))) {
         throw new HttpError(404, "Nincs ilyen kép");

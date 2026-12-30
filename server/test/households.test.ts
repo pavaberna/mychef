@@ -20,18 +20,16 @@ const TABLES = [
   "shopping_adjustment",
 ];
 
+// Nem háztartáshoz tartoznak, csak a belépést kezelő kód látja őket.
+const AUTH_TABLES = ["users", "user_identities", "sessions"];
+
 let app: TestApp;
 
 before(async () => {
   app = await startTestApp();
 });
 after(() => app.stop());
-beforeEach(async () => {
-  await app.pool.query("DELETE FROM households");
-  await app.pool.query(
-    "INSERT INTO households (id, name) VALUES (1, 'Anna'), (2, 'Béla')",
-  );
-});
+beforeEach(() => app.resetHouseholds());
 
 // Olyan háztartás, amelynek minden táblában van sora.
 async function fill(household: number, name: string) {
@@ -101,7 +99,7 @@ test("minden tábla szét van választva háztartásokra", async () => {
     ORDER BY c.relname`);
   assert.deepEqual(
     rows.map((row) => row.name),
-    [...TABLES, "households"].sort(),
+    [...TABLES, ...AUTH_TABLES, "households"].sort(),
   );
   for (const row of rows) {
     assert.ok(row.secured && row.policies > 0, `${row.name} nincs védve`);
@@ -220,7 +218,7 @@ test("a védelem az adatbázisban is él, hibás kód esetén is", async () => {
   await raw.connect();
   try {
     // Beállított háztartás nélkül semmi sem látszik és nem is menthető.
-    for (const table of [...TABLES, "households"]) {
+    for (const table of [...TABLES, ...AUTH_TABLES, "households"]) {
       const { rows } = await raw.query(`SELECT * FROM ${table}`);
       assert.equal(rows.length, 0, table);
     }
@@ -261,6 +259,12 @@ test("egy háztartás törlése csak a saját adatait viszi", async () => {
   await fill(ANNA, "Anna receptje");
   await fill(BELA, "Béla receptje");
   const before = await snapshot(ANNA);
+  // Amíg van felhasználója, nem törölhető.
+  await assert.rejects(
+    app.pool.query("DELETE FROM households WHERE id = 2"),
+    /foreign key/,
+  );
+  await app.pool.query("DELETE FROM users WHERE household_id = 2");
   await app.pool.query("DELETE FROM households WHERE id = 2");
   assert.deepEqual(await snapshot(ANNA), before);
   for (const rows of Object.values(await snapshot(BELA))) {
@@ -279,6 +283,10 @@ test("a tranzakció hibánál mindent visszavon", async () => {
   );
   const { rows } = await db.query("SELECT * FROM custom_units");
   assert.equal(rows.length, 0);
+  // A belépést kezelő kapcsolat a háztartások adatait nem látja.
+  await fill(ANNA, "Anna receptje");
+  const recipes = await app.db.authDb.query("SELECT * FROM recipes");
+  assert.equal(recipes.rows.length, 0);
   for (const wrong of [0, -1, Number.NaN, 1.5]) {
     assert.throws(() => app.db.householdDb(wrong));
   }

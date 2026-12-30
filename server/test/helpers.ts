@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { Pool } from "pg";
+import type { GoogleProfile } from "../src/google";
 
 const TEST_DB = {
   host: "127.0.0.1",
@@ -36,21 +37,30 @@ export async function startTestApp() {
   const { migrate } =
     require("../src/migrate") as typeof import("../src/migrate");
   await migrate();
-  // Élesben a belépésből derül ki a háztartás, a tesztekben fejlécből.
-  const app = createApp((req) => Number(req.get("x-test-household") ?? 1));
+  const { emailKey } = require("../src/email") as typeof import("../src/email");
+  const users = require("../src/users") as typeof import("../src/users");
+  const app = createApp({
+    googleClientId: "teszt.apps.googleusercontent.com",
+    // A Google helyett: a "credential" maga a profil JSON-ben.
+    verifyCredential: async (credential) =>
+      JSON.parse(credential) as GoogleProfile,
+  });
   const listener = app.listen(0, "127.0.0.1");
   await new Promise((resolve) => listener.once("listening", resolve));
   const url = `http://127.0.0.1:${(listener.address() as AddressInfo).port}`;
 
-  async function requestAs(
-    household: number,
+  async function send(
     method: string,
     route: string,
-    body?: unknown,
+    options: {
+      body?: unknown;
+      cookie?: string;
+      headers?: Record<string, string>;
+    } = {},
   ) {
-    const headers: Record<string, string> = {
-      "x-test-household": String(household),
-    };
+    const { body, cookie } = options;
+    const headers: Record<string, string> = { ...options.headers };
+    if (cookie) headers.cookie = cookie;
     const isForm = body instanceof FormData;
     if (body !== undefined && !isForm) {
       headers["Content-Type"] = "application/json";
@@ -64,13 +74,76 @@ export async function startTestApp() {
     const isJson = response.headers.get("content-type")?.includes("json");
     return {
       status: response.status,
+      headers: response.headers,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       body: (isJson ? JSON.parse(text) : text) as any,
     };
   }
 
+  async function addUser(household: number, email: string, active = true) {
+    const { rows } = await pool.query(
+      `INSERT INTO users (household_id, email, email_key, active)
+       VALUES ($1, $2, $3, $4) RETURNING id`,
+      [household, email, emailKey(email), active],
+    );
+    return rows[0].id as number;
+  }
+
+  // Belépés a megadott Google-fiókkal. A süti úgy jön vissza, ahogy a böngésző küldené.
+  async function login(profile: Partial<GoogleProfile>, cookie?: string) {
+    const response = await send("POST", "/api/auth/google", {
+      cookie,
+      body: {
+        credential: JSON.stringify({
+          subject: `google-${profile.email}`,
+          emailTrusted: true,
+          name: null,
+          picture: null,
+          ...profile,
+        }),
+      },
+    });
+    const setCookie = response.headers.get("set-cookie") ?? "";
+    return { ...response, setCookie, cookie: setCookie.split(";")[0] };
+  }
+
+  // Háztartásonként egy tesztfelhasználó, aki az első kérésnél lép be.
+  const cookies = new Map<number, Promise<string>>();
+  async function requestAs(
+    household: number,
+    method: string,
+    route: string,
+    body?: unknown,
+  ) {
+    let cookie = cookies.get(household);
+    if (!cookie) {
+      cookie = (async () => {
+        const email = `teszt${household}@gmail.com`;
+        await addUser(household, email);
+        return (await login({ email })).cookie;
+      })();
+      cookies.set(household, cookie);
+    }
+    return send(method, route, { body, cookie: await cookie });
+  }
+
+  // Két üres háztartás, felhasználók nélkül.
+  async function resetHouseholds() {
+    cookies.clear();
+    await pool.query("DELETE FROM users");
+    await pool.query("DELETE FROM households");
+    await pool.query(
+      "INSERT INTO households (id, name) VALUES (1, 'Anna'), (2, 'Béla')",
+    );
+  }
+
   return {
     url,
+    send,
+    addUser,
+    login,
+    users,
+    resetHouseholds,
     pool,
     db,
     migrate,

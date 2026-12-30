@@ -72,3 +72,15 @@ export type ShoppingListData = {
 export function itemKey(item: ShoppingItem) {
   return `${item.type}-${item.id}-${item.unit}`;
 }
+
+export type User = {
+  id: number;
+  email: string;
+  name: string | null;
+  isAdmin: boolean;
+};
+
+export type Session = {
+  user: User | null;
+  googleClientId: string;
+};

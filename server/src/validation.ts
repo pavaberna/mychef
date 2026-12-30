@@ -160,3 +160,15 @@ export const parseDate = (value: unknown) => dateSchema.parse(value);
 export const parsePlanDate = (body: unknown) =>
   planDateSchema.parse(body).planDate;
 export const parseOrder = (body: unknown) => orderSchema.parse(body).items;
+
+const credentialSchema = z.object(
+  {
+    credential: z
+      .string("Hibás kérés")
+      .min(1, "Hibás kérés")
+      .max(5000, "Hibás kérés"),
+  },
+  "Hibás kérés",
+);
+export const parseCredential = (body: unknown) =>
+  credentialSchema.parse(body).credential;
