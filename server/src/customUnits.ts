@@ -1,20 +1,20 @@
-import { pool } from "./db";
+import type { Db } from "./db";
 import { HttpError } from "./errors";
 
-export async function getCustomUnits() {
-  const result = await pool.query("SELECT name FROM custom_units ORDER BY name");
+export async function getCustomUnits(db: Db) {
+  const result = await db.query("SELECT name FROM custom_units ORDER BY name");
   return result.rows.map((row) => row.name as string);
 }
 
-export async function addCustomUnit(name: string) {
-  await pool.query(
+export async function addCustomUnit(db: Db, name: string) {
+  await db.query(
     "INSERT INTO custom_units (name) VALUES ($1) ON CONFLICT DO NOTHING",
     [name],
   );
 }
 
-export async function deleteCustomUnit(name: string) {
-  const recipes = await pool.query(
+export async function deleteCustomUnit(db: Db, name: string) {
+  const recipes = await db.query(
     `SELECT DISTINCT r.name
      FROM recipe_ingredients ri
      JOIN recipes r ON r.id = ri.recipe_id
@@ -30,7 +30,7 @@ export async function deleteCustomUnit(name: string) {
     );
   }
 
-  const onList = await pool.query(
+  const onList = await db.query(
     "SELECT 1 FROM shopping_custom WHERE unit = $1 LIMIT 1",
     [name],
   );
@@ -41,5 +41,5 @@ export async function deleteCustomUnit(name: string) {
     );
   }
 
-  await pool.query("DELETE FROM custom_units WHERE name = $1", [name]);
+  await db.query("DELETE FROM custom_units WHERE name = $1", [name]);
 }

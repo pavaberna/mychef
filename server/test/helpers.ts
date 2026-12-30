@@ -3,7 +3,7 @@ import fs from "node:fs";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { Client } from "pg";
+import { Pool } from "pg";
 
 const TEST_DB = {
   host: "127.0.0.1",
@@ -17,40 +17,48 @@ export async function startTestApp() {
   const database = `test_${randomUUID().replaceAll("-", "")}`;
   const uploadsDir = fs.mkdtempSync(path.join(os.tmpdir(), "mychef-test-"));
 
-  const admin = new Client({ ...TEST_DB, database: "postgres" });
-  await admin.connect();
-  await admin.query(`CREATE DATABASE ${database}`);
+  const server = new Pool({ ...TEST_DB, database: "postgres", max: 1 });
+  await server.query(`CREATE DATABASE ${database}`);
+  // Tulajdonosként kapcsolódik, ezért minden háztartás adatát látja.
+  const pool = new Pool({ ...TEST_DB, database, max: 2 });
 
   process.env.DB_HOST = TEST_DB.host;
   process.env.DB_PORT = String(TEST_DB.port);
   process.env.DB_USER = TEST_DB.user;
   process.env.DB_PASSWORD = TEST_DB.password;
   process.env.DB_NAME = database;
+  process.env.DB_APP_USER = `${database}_app`;
   process.env.UPLOADS_DIR = uploadsDir;
 
   // Csak a beállítások után töltjük be, mert a db.ts betöltéskor olvassa őket.
-  const { app } = require("../src/app") as typeof import("../src/app");
-  const { pool } = require("../src/db") as typeof import("../src/db");
+  const { createApp } = require("../src/app") as typeof import("../src/app");
+  const db = require("../src/db") as typeof import("../src/db");
   const { migrate } =
     require("../src/migrate") as typeof import("../src/migrate");
   await migrate();
-  const server = app.listen(0, "127.0.0.1");
-  await new Promise((resolve) => server.once("listening", resolve));
-  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  // Élesben a belépésből derül ki a háztartás, a tesztekben fejlécből.
+  const app = createApp((req) => Number(req.get("x-test-household") ?? 1));
+  const listener = app.listen(0, "127.0.0.1");
+  await new Promise((resolve) => listener.once("listening", resolve));
+  const url = `http://127.0.0.1:${(listener.address() as AddressInfo).port}`;
 
-  async function request(method: string, route: string, body?: unknown) {
+  async function requestAs(
+    household: number,
+    method: string,
+    route: string,
+    body?: unknown,
+  ) {
+    const headers: Record<string, string> = {
+      "x-test-household": String(household),
+    };
     const isForm = body instanceof FormData;
+    if (body !== undefined && !isForm) {
+      headers["Content-Type"] = "application/json";
+    }
     const response = await fetch(url + route, {
       method,
-      headers:
-        body === undefined || isForm
-          ? undefined
-          : { "Content-Type": "application/json" },
-      body: isForm
-        ? body
-        : body === undefined
-          ? undefined
-          : JSON.stringify(body),
+      headers,
+      body: isForm || body === undefined ? body : JSON.stringify(body),
     });
     const text = await response.text();
     const isJson = response.headers.get("content-type")?.includes("json");
@@ -64,15 +72,29 @@ export async function startTestApp() {
   return {
     url,
     pool,
+    db,
     migrate,
-    request,
+    requestAs,
+    request: (method: string, route: string, body?: unknown) =>
+      requestAs(1, method, route, body),
     uploadedFiles: () => fs.readdirSync(uploadsDir),
     async stop() {
-      server.closeAllConnections();
-      await new Promise((resolve) => server.close(resolve));
+      listener.closeAllConnections();
+      await new Promise((resolve) => listener.close(resolve));
+      await db.closePool();
       await pool.end();
-      await admin.query(`DROP DATABASE ${database} WITH (FORCE)`);
-      await admin.end();
+      // A pool.end() nem várja meg, amíg az adatbázis is lezárja a kapcsolatokat.
+      for (let i = 0; i < 100; i++) {
+        const open = await server.query(
+          "SELECT 1 FROM pg_stat_activity WHERE datname = $1",
+          [database],
+        );
+        if (open.rows.length === 0) break;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      await server.query(`DROP DATABASE ${database}`);
+      await server.query(`DROP ROLE ${database}_app`);
+      await server.end();
       fs.rmSync(uploadsDir, { recursive: true, force: true });
     },
   };

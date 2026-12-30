@@ -8,7 +8,7 @@ cd "$(dirname "$0")/.."
 target="backups/$(date +%Y-%m-%d_%H-%M-%S)"
 mkdir -p "$target"
 
-docker compose exec -T db pg_dump -U mychef -Fc mychef > "$target/mychef.dump"
+docker compose exec -T db pg_dump -U mychef -Fc --no-owner --no-privileges mychef > "$target/mychef.dump"
 docker compose exec -T web tar -cf - uploads > "$target/uploads.tar"
 
 # Ellenőrzés: mindkét fájl olvasható-e, nem csak létezik.

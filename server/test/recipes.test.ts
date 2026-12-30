@@ -140,7 +140,11 @@ test("a kép megmarad, cserélhető és törölhető", async () => {
   const { id, image_path: first } = await create({ name: "Képes" }, PNG);
   assert.equal((await app.request("GET", first)).status, 200);
 
-  await app.request("PUT", `/api/recipes/${id}`, recipeForm({ name: "Új név" }));
+  await app.request(
+    "PUT",
+    `/api/recipes/${id}`,
+    recipeForm({ name: "Új név" }),
+  );
   assert.equal((await getRecipe(id)).image_path, first);
 
   await app.request(
@@ -170,7 +174,10 @@ test("nem létező vagy hibás azonosító", async () => {
   );
   assert.equal(missing.status, 404);
   await waitForFiles(0);
-  assert.equal((await app.request("DELETE", "/api/recipes/999999")).status, 404);
+  assert.equal(
+    (await app.request("DELETE", "/api/recipes/999999")).status,
+    404,
+  );
   assert.equal((await app.request("DELETE", "/api/recipes/abc")).status, 400);
   assert.equal(
     (await app.request("DELETE", "/api/recipes/99999999999")).status,

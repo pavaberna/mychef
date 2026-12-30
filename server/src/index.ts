@@ -1,6 +1,9 @@
-import { app } from "./app";
+import { createApp } from "./app";
 import { port } from "./db";
 import { migrate } from "./migrate";
+
+// Amíg nincs belépés, mindenki az első háztartást látja.
+const app = createApp(() => 1);
 
 async function start() {
   await migrate();

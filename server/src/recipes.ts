@@ -1,5 +1,5 @@
 import type { PoolClient } from "pg";
-import { pool, withTransaction } from "./db";
+import type { Db } from "./db";
 import { HttpError } from "./errors";
 import type { RecipeIngredientInput, RecipeInput } from "./validation";
 
@@ -48,17 +48,18 @@ async function fetchPreview(url: string | null): Promise<Preview> {
   }
 }
 
-export async function getAllRecipes() {
+export async function getAllRecipes(db: Db) {
   // cooked_dates: a főzések napjai, a legutóbbi elöl.
-  const recipes = await pool.query(`
-    SELECT r.*, ARRAY(
+  const recipes = await db.query(`
+    SELECT r.id, r.name, r.description, r.image_path, r.source_url,
+      r.preview_title, r.preview_image, r.created_at, ARRAY(
       SELECT cooked_on::text FROM cook_log
       WHERE recipe_id = r.id
       ORDER BY cooked_on DESC
     ) AS cooked_dates
     FROM recipes r
   `);
-  const ingredients = await pool.query(`
+  const ingredients = await db.query(`
     SELECT ri.recipe_id, i.id, i.name, i.category, ri.quantity, ri.unit
     FROM recipe_ingredients ri
     JOIN ingredients i ON i.id = ri.ingredient_id
@@ -84,7 +85,7 @@ async function saveIngredients(
     // Az ON CONFLICT ... DO UPDATE miatt a már létező hozzávaló id-ját is visszaadja.
     const saved = await client.query(
       `INSERT INTO ingredients (name) VALUES ($1)
-       ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
+       ON CONFLICT (household_id, name) DO UPDATE SET name = EXCLUDED.name
        RETURNING id`,
       [ing.name],
     );
@@ -97,15 +98,16 @@ async function saveIngredients(
 }
 
 export async function createRecipe(
+  db: Db,
   input: RecipeInput,
   imagePath: string | null,
 ) {
   const preview = await fetchPreview(input.sourceUrl);
 
-  return withTransaction(async (client) => {
+  return db.transaction(async (client) => {
     const inserted = await client.query(
       `INSERT INTO recipes (name, description, image_path, source_url, preview_title, preview_image)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
+       VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, image_path`,
       [
         input.name,
         input.description,
@@ -122,8 +124,8 @@ export async function createRecipe(
 }
 
 // Ha a link nem változott, a meglévő előnézet marad, és csak a hiányzó részt pótoljuk.
-async function previewForUpdate(id: number, url: string | null) {
-  const result = await pool.query(
+async function previewForUpdate(db: Db, id: number, url: string | null) {
+  const result = await db.query(
     "SELECT source_url, preview_title, preview_image FROM recipes WHERE id = $1",
     [id],
   );
@@ -143,13 +145,14 @@ async function previewForUpdate(id: number, url: string | null) {
 }
 
 export async function updateRecipe(
+  db: Db,
   id: number,
   input: RecipeInput,
   imagePath: string | null,
 ) {
-  const preview = await previewForUpdate(id, input.sourceUrl);
+  const preview = await previewForUpdate(db, id, input.sourceUrl);
 
-  return withTransaction(async (client) => {
+  return db.transaction(async (client) => {
     const old = await client.query(
       "SELECT image_path FROM recipes WHERE id = $1 FOR UPDATE",
       [id],
@@ -180,20 +183,30 @@ export async function updateRecipe(
   });
 }
 
-export async function getAllIngredients() {
-  const result = await pool.query(
+export async function getAllIngredients(db: Db) {
+  const result = await db.query(
     "SELECT id, name, category FROM ingredients ORDER BY name",
   );
   return result.rows;
 }
 
 export async function deleteRecipe(
+  db: Db,
   id: number,
 ): Promise<{ image_path: string | null }> {
-  const result = await pool.query(
+  const result = await db.query(
     "DELETE FROM recipes WHERE id = $1 RETURNING image_path",
     [id],
   );
   if (result.rows.length === 0) throw new HttpError(404, "Nincs ilyen recept");
   return result.rows[0];
+}
+
+// Csak a saját háztartás receptjéhez tartozó képet szolgáljuk ki.
+export async function hasImage(db: Db, imagePath: string) {
+  const result = await db.query(
+    "SELECT 1 FROM recipes WHERE image_path = $1 LIMIT 1",
+    [imagePath],
+  );
+  return result.rows.length > 0;
 }

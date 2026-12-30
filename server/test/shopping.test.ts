@@ -209,7 +209,12 @@ test("hibás kérésekre 4xx a válasz", async () => {
     ["PUT", "/api/shopping-list/order", { items: [{ type: "x", id: 1 }] }, 400],
     ["POST", "/api/shopping-list/custom", { name: " " }, 400],
     ["POST", "/api/shopping-list/custom", undefined, 400],
-    ["POST", "/api/shopping-list/custom", { name: "a", unit: "x".repeat(21) }, 400],
+    [
+      "POST",
+      "/api/shopping-list/custom",
+      { name: "a", unit: "x".repeat(21) },
+      400,
+    ],
     ["POST", "/api/units", { name: "x".repeat(21) }, 400],
   ];
   for (const [method, route, body, status] of wrong) {
@@ -227,7 +232,9 @@ test("a használt saját mértékegység nem törölhető", async () => {
   await app.request("POST", "/api/units", { name: " Üveg " });
   assert.deepEqual((await app.request("GET", "/api/units")).body, ["üveg"]);
 
-  const id = await planned("Lecsó", [{ name: "bor", quantity: 1, unit: "üveg" }]);
+  const id = await planned("Lecsó", [
+    { name: "bor", quantity: 1, unit: "üveg" },
+  ]);
   const url = `/api/units/${encodeURIComponent("üveg")}`;
   const used = await app.request("DELETE", url);
   assert.equal(used.status, 409);

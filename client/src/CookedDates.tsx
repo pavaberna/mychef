@@ -30,7 +30,8 @@ export function CookedDates({ dates, onAdd, onRemove }: Props) {
     e.preventDefault();
     run(async () => {
       await onAdd(newDate);
-      setChosen(null);
+      // Ha mentés közben már másik napot választott, azt meghagyjuk.
+      setChosen((date) => (date === newDate ? null : date));
     });
   }
 

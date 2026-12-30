@@ -9,7 +9,7 @@ import multer from "multer";
 import { ZodError } from "zod";
 import { addCookedDate, archivePastMeals, removeCookedDate } from "./cookLog";
 import { addCustomUnit, deleteCustomUnit, getCustomUnits } from "./customUnits";
-import { pool } from "./db";
+import { getDatabaseTime, householdDb, type Db } from "./db";
 import { HttpError } from "./errors";
 import {
   addToMealPlan,
@@ -22,6 +22,7 @@ import {
   deleteRecipe,
   getAllIngredients,
   getAllRecipes,
+  hasImage,
   updateRecipe,
 } from "./recipes";
 import {
@@ -49,168 +50,232 @@ import {
 
 // Az útvonalakban nincs try/catch: az Express 5 a hibát továbbadja a fájl
 // végén lévő közös hibakezelőnek.
-export const app = express();
-app.disable("x-powered-by");
-app.use(express.json());
+//
+// A resolveHousehold mondja meg, melyik háztartásé a kérés.
+export function createApp(
+  resolveHousehold: (req: Request) => number | Promise<number>,
+) {
+  const app = express();
+  app.disable("x-powered-by");
+  app.use(express.json());
 
-app.use(
-  "/uploads",
-  express.static(uploadsDir, {
-    setHeaders: (res) => res.set("X-Content-Type-Options", "nosniff"),
-  }),
-  (_req, res) => {
-    res.status(404).send("Nincs ilyen kép");
-  },
-);
-
-app.get("/api/health", async (_req, res) => {
-  try {
-    const result = await pool.query("SELECT now() AS time");
-    res.json({ status: "ok", db: "connected", time: result.rows[0].time });
-  } catch {
-    res.status(500).json({ status: "error", db: "unreachable" });
-  }
-});
-
-// Minden kérés előtt átvezeti a lejárt terveket, így nem kell külön időzítő,
-// és éjfél után az első megnyitáskor már a friss állapot látszik.
-app.use("/api", async (_req, _res, next) => {
-  await archivePastMeals();
-  next();
-});
-
-app.get("/api/recipes", async (_req, res) => {
-  res.json(await getAllRecipes());
-});
-
-app.post("/api/recipes", uploadImage, async (req, res) => {
-  const input = parseRecipe(req.body);
-  const imagePath = req.file ? `/uploads/${req.file.filename}` : null;
-  res.status(201).json(await createRecipe(input, imagePath));
-});
-
-app.put("/api/recipes/:id", uploadImage, async (req, res) => {
-  const id = parseId(req.params.id);
-  const input = parseRecipe(req.body);
-  const imagePath = req.file ? `/uploads/${req.file.filename}` : null;
-
-  const { oldImagePath } = await updateRecipe(id, input, imagePath);
-  if (imagePath || input.removeImage) deleteImage(oldImagePath);
-
-  await cleanUpAdjustments();
-  res.status(204).send();
-});
-
-app.delete("/api/recipes/:id", async (req, res) => {
-  const { image_path } = await deleteRecipe(parseId(req.params.id));
-  deleteImage(image_path);
-  await cleanUpAdjustments();
-  res.status(204).send();
-});
-
-app.put("/api/recipes/:id/cooked/:date", async (req, res) => {
-  await addCookedDate(parseId(req.params.id), parseDate(req.params.date));
-  res.status(204).send();
-});
-
-app.delete("/api/recipes/:id/cooked/:date", async (req, res) => {
-  await removeCookedDate(parseId(req.params.id), parseDate(req.params.date));
-  res.status(204).send();
-});
-
-app.get("/api/ingredients", async (_req, res) => {
-  res.json(await getAllIngredients());
-});
-
-app.get("/api/units", async (_req, res) => {
-  res.json(await getCustomUnits());
-});
-
-app.post("/api/units", async (req, res) => {
-  const name = parseUnitName(req.body);
-  await addCustomUnit(name);
-  res.status(201).json(name);
-});
-
-app.delete("/api/units/:name", async (req, res) => {
-  await deleteCustomUnit(req.params.name);
-  res.status(204).send();
-});
-
-app.get("/api/meal-plan", async (_req, res) => {
-  res.json(await getMealPlan());
-});
-
-app.post("/api/meal-plan/:recipeId", async (req, res) => {
-  await addToMealPlan(parseId(req.params.recipeId));
-  res.status(204).send();
-});
-
-app.delete("/api/meal-plan/:recipeId", async (req, res) => {
-  await removeFromMealPlan(parseId(req.params.recipeId));
-  await cleanUpAdjustments();
-  res.status(204).send();
-});
-
-app.put("/api/meal-plan/:recipeId", async (req, res) => {
-  await setMealPlanDate(parseId(req.params.recipeId), parsePlanDate(req.body));
-  res.status(204).send();
-});
-
-app.get("/api/shopping-list", async (_req, res) => {
-  res.json(await getShoppingList());
-});
-
-app.delete("/api/shopping-list/items/:ingredientId", async (req, res) => {
-  await removeShoppingItem(parseId(req.params.ingredientId));
-  res.status(204).send();
-});
-
-app.delete("/api/shopping-list/removed", async (_req, res) => {
-  await restoreShoppingItems();
-  res.status(204).send();
-});
-
-app.post("/api/shopping-list/custom", async (req, res) => {
-  const { name, quantity, unit } = parseCustomItem(req.body);
-  res.status(201).json(await addCustomItem(name, quantity, unit));
-});
-
-app.put("/api/shopping-list/custom/:id", async (req, res) => {
-  const id = parseId(req.params.id);
-  const { quantity, unit } = parseAmount(req.body);
-  await updateCustomItem(id, quantity, unit);
-  res.status(204).send();
-});
-
-app.put("/api/shopping-list/items/:ingredientId", async (req, res) => {
-  const id = parseId(req.params.ingredientId);
-  const { quantity, unit } = parseAmount(req.body);
-  if (quantity === null) throw new HttpError(400, "Hibás mennyiség");
-  await setIngredientQuantity(id, quantity, unit);
-  res.status(204).send();
-});
-
-app.delete("/api/shopping-list/custom/:id", async (req, res) => {
-  await deleteCustomItem(parseId(req.params.id));
-  res.status(204).send();
-});
-
-app.put("/api/shopping-list/order", async (req, res) => {
-  await saveShoppingOrder(parseOrder(req.body));
-  res.status(204).send();
-});
-
-app.use("/api", () => {
-  throw new HttpError(404, "Nincs ilyen végpont");
-});
-
-const clientDir = path.resolve("../client/dist");
-if (fs.existsSync(clientDir)) {
-  app.use(express.static(clientDir));
-  app.use((_req, res) => {
-    res.sendFile(path.join(clientDir, "index.html"));
+  app.get("/api/health", async (_req, res) => {
+    try {
+      const time = await getDatabaseTime();
+      res.json({ status: "ok", db: "connected", time });
+    } catch {
+      res.status(500).json({ status: "error", db: "unreachable" });
+    }
   });
+
+  // Innentől minden kérés egy háztartás nevében fut.
+  app.use(["/api", "/uploads"], async (req, res, next) => {
+    res.locals.db = householdDb(await resolveHousehold(req));
+    next();
+  });
+
+  app.use(
+    "/uploads",
+    async (req, res, next) => {
+      // Megosztott gyorsítótár ne őrizze meg más számára.
+      res.set("Cache-Control", "private, no-cache");
+      res.set("X-Content-Type-Options", "nosniff");
+      if (!(await hasImage(dbOf(res), `/uploads${req.path}`))) {
+        throw new HttpError(404, "Nincs ilyen kép");
+      }
+      next();
+    },
+    express.static(uploadsDir, { cacheControl: false, index: false }),
+    () => {
+      throw new HttpError(404, "Nincs ilyen kép");
+    },
+  );
+
+  // Minden kérés előtt átvezeti a lejárt terveket, így nem kell külön időzítő,
+  // és éjfél után az első megnyitáskor már a friss állapot látszik.
+  app.use("/api", async (_req, res, next) => {
+    await archivePastMeals(dbOf(res));
+    next();
+  });
+
+  app.get("/api/recipes", async (_req, res) => {
+    res.json(await getAllRecipes(dbOf(res)));
+  });
+
+  app.post("/api/recipes", uploadImage, async (req, res) => {
+    const input = parseRecipe(req.body);
+    const imagePath = req.file ? `/uploads/${req.file.filename}` : null;
+    res.status(201).json(await createRecipe(dbOf(res), input, imagePath));
+  });
+
+  app.put("/api/recipes/:id", uploadImage, async (req, res) => {
+    const id = parseId(req.params.id);
+    const input = parseRecipe(req.body);
+    const imagePath = req.file ? `/uploads/${req.file.filename}` : null;
+
+    const { oldImagePath } = await updateRecipe(
+      dbOf(res),
+      id,
+      input,
+      imagePath,
+    );
+    if (imagePath || input.removeImage) deleteImage(oldImagePath);
+
+    await cleanUpAdjustments(dbOf(res));
+    res.status(204).send();
+  });
+
+  app.delete("/api/recipes/:id", async (req, res) => {
+    const { image_path } = await deleteRecipe(
+      dbOf(res),
+      parseId(req.params.id),
+    );
+    deleteImage(image_path);
+    await cleanUpAdjustments(dbOf(res));
+    res.status(204).send();
+  });
+
+  app.put("/api/recipes/:id/cooked/:date", async (req, res) => {
+    await addCookedDate(
+      dbOf(res),
+      parseId(req.params.id),
+      parseDate(req.params.date),
+    );
+    res.status(204).send();
+  });
+
+  app.delete("/api/recipes/:id/cooked/:date", async (req, res) => {
+    await removeCookedDate(
+      dbOf(res),
+      parseId(req.params.id),
+      parseDate(req.params.date),
+    );
+    res.status(204).send();
+  });
+
+  app.get("/api/ingredients", async (_req, res) => {
+    res.json(await getAllIngredients(dbOf(res)));
+  });
+
+  app.get("/api/units", async (_req, res) => {
+    res.json(await getCustomUnits(dbOf(res)));
+  });
+
+  app.post("/api/units", async (req, res) => {
+    const name = parseUnitName(req.body);
+    await addCustomUnit(dbOf(res), name);
+    res.status(201).json(name);
+  });
+
+  app.delete("/api/units/:name", async (req, res) => {
+    await deleteCustomUnit(dbOf(res), req.params.name);
+    res.status(204).send();
+  });
+
+  app.get("/api/meal-plan", async (_req, res) => {
+    res.json(await getMealPlan(dbOf(res)));
+  });
+
+  app.post("/api/meal-plan/:recipeId", async (req, res) => {
+    await addToMealPlan(dbOf(res), parseId(req.params.recipeId));
+    res.status(204).send();
+  });
+
+  app.delete("/api/meal-plan/:recipeId", async (req, res) => {
+    await removeFromMealPlan(dbOf(res), parseId(req.params.recipeId));
+    await cleanUpAdjustments(dbOf(res));
+    res.status(204).send();
+  });
+
+  app.put("/api/meal-plan/:recipeId", async (req, res) => {
+    await setMealPlanDate(
+      dbOf(res),
+      parseId(req.params.recipeId),
+      parsePlanDate(req.body),
+    );
+    res.status(204).send();
+  });
+
+  app.get("/api/shopping-list", async (_req, res) => {
+    res.json(await getShoppingList(dbOf(res)));
+  });
+
+  app.delete("/api/shopping-list/items/:ingredientId", async (req, res) => {
+    await removeShoppingItem(dbOf(res), parseId(req.params.ingredientId));
+    res.status(204).send();
+  });
+
+  app.delete("/api/shopping-list/removed", async (_req, res) => {
+    await restoreShoppingItems(dbOf(res));
+    res.status(204).send();
+  });
+
+  app.post("/api/shopping-list/custom", async (req, res) => {
+    const { name, quantity, unit } = parseCustomItem(req.body);
+    res.status(201).json(await addCustomItem(dbOf(res), name, quantity, unit));
+  });
+
+  app.put("/api/shopping-list/custom/:id", async (req, res) => {
+    const id = parseId(req.params.id);
+    const { quantity, unit } = parseAmount(req.body);
+    await updateCustomItem(dbOf(res), id, quantity, unit);
+    res.status(204).send();
+  });
+
+  app.put("/api/shopping-list/items/:ingredientId", async (req, res) => {
+    const id = parseId(req.params.ingredientId);
+    const { quantity, unit } = parseAmount(req.body);
+    if (quantity === null) throw new HttpError(400, "Hibás mennyiség");
+    await setIngredientQuantity(dbOf(res), id, quantity, unit);
+    res.status(204).send();
+  });
+
+  app.delete("/api/shopping-list/custom/:id", async (req, res) => {
+    await deleteCustomItem(dbOf(res), parseId(req.params.id));
+    res.status(204).send();
+  });
+
+  app.put("/api/shopping-list/order", async (req, res) => {
+    await saveShoppingOrder(dbOf(res), parseOrder(req.body));
+    res.status(204).send();
+  });
+
+  app.use("/api", () => {
+    throw new HttpError(404, "Nincs ilyen végpont");
+  });
+
+  const clientDir = path.resolve("../client/dist");
+  if (fs.existsSync(clientDir)) {
+    app.use(express.static(clientDir));
+    app.use((_req, res) => {
+      res.sendFile(path.join(clientDir, "index.html"));
+    });
+  }
+
+  app.use((error: unknown, req: Request, res: Response, next: NextFunction) => {
+    // Ha a mentés nem sikerült, a már feltöltött kép ne maradjon ott.
+    if (req.file) deleteImage(req.file.filename);
+
+    if (res.headersSent) {
+      next(error);
+      return;
+    }
+
+    const known = toHttpError(error);
+    if (!known) console.error(`${req.method} ${req.path} sikertelen:`, error);
+    res
+      .status(known?.status ?? 500)
+      .json({ error: known?.message ?? "Váratlan hiba történt a szerveren" });
+  });
+
+  return app;
+}
+
+// Az adott kérés háztartásának adatbázisa.
+function dbOf(res: Response) {
+  const db = res.locals.db as Db | undefined;
+  if (!db) throw new Error("A kéréshez nincs háztartás beállítva");
+  return db;
 }
 
 // Eldönti, mit lát a felhasználó. A váratlan hibák részletei csak a logba kerülnek.
@@ -237,19 +302,3 @@ function toHttpError(error: unknown) {
   }
   return null;
 }
-
-app.use((error: unknown, req: Request, res: Response, next: NextFunction) => {
-  // Ha a mentés nem sikerült, a már feltöltött kép ne maradjon ott.
-  if (req.file) deleteImage(req.file.filename);
-
-  if (res.headersSent) {
-    next(error);
-    return;
-  }
-
-  const known = toHttpError(error);
-  if (!known) console.error(`${req.method} ${req.path} sikertelen:`, error);
-  res
-    .status(known?.status ?? 500)
-    .json({ error: known?.message ?? "Váratlan hiba történt a szerveren" });
-});

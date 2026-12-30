@@ -1,9 +1,13 @@
+-- Az első háztartásba tölt, a szerver korlátozott jogú felhasználójaként.
+SET app.household_id = '1';
+SET ROLE mychef_app;
+
 INSERT INTO ingredients (name) VALUES
     ('liszt'), ('tej'), ('tojás'), ('cukor'), ('szódavíz'), ('só'),
     ('csirkecomb'), ('vöröshagyma'), ('pirospaprika'), ('tejföl'),
     ('burgonya'), ('kolbász'), ('vaj'),
     ('spagetti'), ('darált hús'), ('paradicsompüré'), ('olívaolaj')
-ON CONFLICT (name) DO NOTHING;
+ON CONFLICT DO NOTHING;
 
 WITH recipe AS (
     INSERT INTO recipes (name, description) VALUES (
