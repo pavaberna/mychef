@@ -71,7 +71,6 @@ const recipeSchema = z.object({
     .default("")
     .transform((text) => text || null),
   sourceUrl: sourceUrlSchema,
-  // A kép miatt az űrlap multipart, ezért a lista JSON szövegként érkezik.
   ingredients: z
     .string("Hibás hozzávalólista")
     .default("[]")
@@ -147,6 +146,21 @@ const orderSchema = z.object(
   "Hibás kérés",
 );
 
+const groupSchema = z.string("Hibás tétel").max(20, "Hibás tétel");
+
+const boughtSchema = z.object(
+  {
+    type: z.enum(["ingredient", "custom"], "Hibás tétel"),
+    id: idSchema,
+    group: groupSchema,
+    quantity: quantitySchema,
+    unit: unitSchema,
+    bought: z.boolean("Hibás kérés"),
+  },
+  "Hibás kérés",
+);
+
+export type BoughtInput = z.infer<typeof boughtSchema>;
 export type RecipeInput = z.infer<typeof recipeSchema>;
 export type RecipeIngredientInput = RecipeInput["ingredients"][number];
 export type OrderItem = z.infer<typeof orderSchema>["items"][number];
@@ -154,6 +168,8 @@ export type OrderItem = z.infer<typeof orderSchema>["items"][number];
 export const parseId = (value: unknown) => idSchema.parse(value);
 export const parseRecipe = (body: unknown) => recipeSchema.parse(body ?? {});
 export const parseCustomItem = (body: unknown) => customItemSchema.parse(body);
+export const parseGroup = (value: unknown) => groupSchema.parse(value);
+export const parseBought = (body: unknown) => boughtSchema.parse(body);
 export const parseAmount = (body: unknown) => amountSchema.parse(body);
 export const parseUnitName = (body: unknown) => unitNameSchema.parse(body).name;
 export const parseDate = (value: unknown) => dateSchema.parse(value);
@@ -179,7 +195,6 @@ const householdNameSchema = z
   .min(1, "A háztartás neve kötelező")
   .max(60, "A háztartás neve legfeljebb 60 karakter lehet");
 
-// Meglévő háztartás, vagy egy új, amelyet majd a kezelője nevez el.
 const householdSchema = z.union(
   [z.strictObject({ id: idSchema }), z.strictObject({ new: z.literal(true) })],
   "Válassz háztartást",

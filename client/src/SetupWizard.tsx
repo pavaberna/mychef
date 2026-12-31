@@ -10,9 +10,6 @@ type Props = {
   onSignOut: () => Promise<void>;
 };
 
-// Az első belépéskor jelenik meg: a háztartás elnevezése, és ha a tagkeret
-// engedi, a többi tag felvétele. A nevet a legvégén menti, így ha valaki
-// közben bezárja, legközelebb újra ezt látja.
 export function SetupWizard({ isAdmin, onDone, onSignOut }: Props) {
   const [error, setError] = useState<string | null>(null);
   const showError = (err: unknown) => setError(errorMessage(err));
@@ -82,7 +79,6 @@ export function SetupWizard({ isAdmin, onDone, onSignOut }: Props) {
                 <input
                   autoFocus
                   required
-                  // Csupa szóközt a szerver sem fogad el.
                   pattern=".*\S.*"
                   title="Adj meg egy nevet"
                   maxLength={60}

@@ -13,7 +13,6 @@ type Props = {
 
 export function HouseholdPage({ user, onError }: Props) {
   const { household, failed, busy, retry, run } = useHousehold(onError);
-  // null = nem szerkesztjük a nevet
   const [name, setName] = useState<string | null>(null);
 
   if (!household) {

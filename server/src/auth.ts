@@ -27,11 +27,8 @@ import { parseCredential } from "./validation";
 
 const production = process.env.NODE_ENV === "production";
 
-// A __Host- előtagú sütit a böngésző csak HTTPS-en, és csak erre a pontos
-// címre fogadja el: másik aldomain (pl. a SongQuiz) nem írhatja felül.
 const COOKIE_NAME = production ? "__Host-mychef" : "mychef-session";
 const COOKIE_OPTIONS: CookieOptions = {
-  // JavaScriptből nem olvasható, így egy hibás szkript sem tudja ellopni.
   httpOnly: true,
   secure: production,
   sameSite: "lax",
@@ -58,8 +55,6 @@ async function currentUser(req: Request, res: Response) {
   const session = token ? await findSession(token) : null;
   if (!token || !session) return null;
 
-  // Naponta legfeljebb egyszer meghosszabbítjuk, így aki használja az appot,
-  // annak nem kell újra belépnie.
   if (session.shouldExtend) {
     await extendSession(token);
     setToken(res, token);
@@ -67,8 +62,6 @@ async function currentUser(req: Request, res: Response) {
   return { user: session.user, token };
 }
 
-// Más weboldalról (és más aldomainről) indított módosítást nem fogadunk el,
-// különben egy idegen oldal a belépett felhasználó nevében küldhetne kérést.
 export function rejectForeignRequests(
   req: Request,
   _res: Response,
@@ -97,12 +90,10 @@ export async function requireUser(
   res.locals.user = user;
   res.locals.token = token;
   res.locals.db = householdDb(user.householdId);
-  // Személyes adat: megosztott gyorsítótár nem tárolhatja.
   res.set("Cache-Control", "private, no-cache");
   next();
 }
 
-// Csak az kerüljön a böngészőbe, amire a felületnek szüksége van.
 const publicUser = (user: User) => ({
   id: user.id,
   householdId: user.householdId,
@@ -173,8 +164,6 @@ export function authRoutes(options: {
     },
   );
 
-  // Hozzáférés kérése. Ugyanazt a Google-igazolást küldi, mint a belépés, így
-  // csak valódi, saját Google-fiókkal lehet kérni.
   router.post(
     "/request",
     limiter(60, 5, "Túl sok kérelem, próbáld újra egy óra múlva"),

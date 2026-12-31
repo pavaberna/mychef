@@ -40,7 +40,6 @@ const photo = (width: number, height: number) =>
 test("a fotó kicsinyítve, elforgatva, rejtett adatok nélkül mentődik", async () => {
   const jpeg = await photo(4032, 3024)
     .jpeg()
-    // Telefonos fotó: fektetve készült, és benne van a készítés helye.
     .withExif({
       IFD0: { Make: "Apple" },
       IFD3: { GPSLatitudeRef: "N", GPSLatitude: "47/1 29/1 0/1" },
@@ -120,7 +119,6 @@ test("a tárhelykorlát egyszerre érkező képekkel sem léphető túl", async 
       QUOTA - free,
     ]);
 
-  // Már csak két képnyi hely van.
   await fill(2 * size);
   const results = await Promise.all(
     Array.from({ length: 5 }, () => post(PNG.data, PNG.type)),
@@ -133,7 +131,6 @@ test("a tárhelykorlát egyszerre érkező képekkel sem léphető túl", async 
 
   const saved = results.find((result) => result.status === 201)!;
   const route = `/api/recipes/${saved.body.id}`;
-  // Kép nélkül menthető, és a meglévő kép cserélhető.
   assert.equal(
     (await app.request("POST", "/api/recipes", recipeForm({ name: "A" })))
       .status,
@@ -151,7 +148,6 @@ test("a tárhelykorlát egyszerre érkező képekkel sem léphető túl", async 
   assert.match(full.body.error, /tárhelye/);
   await waitForFiles(3);
 
-  // Más háztartás tárhelyét nem érinti.
   await app.pool.query("INSERT INTO households (name) VALUES ('Másik')");
   const other = await app.requestAs(
     2,
@@ -164,7 +160,6 @@ test("a tárhelykorlát egyszerre érkező képekkel sem léphető túl", async 
   assert.equal(body.imageQuota, QUOTA);
   assert.ok(body.imagesUsed >= QUOTA);
 
-  // Törléssel felszabadul a hely.
   await app.request("DELETE", `/api/recipes/${first.id}`);
   assert.equal((await post(PNG.data, PNG.type)).status, 201);
 });

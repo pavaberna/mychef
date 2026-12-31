@@ -20,7 +20,6 @@ beforeEach(async () => {
 const asAdmin = (method: string, route: string, body?: unknown) =>
   app.send(method, `/api/admin${route}`, { cookie: admin, body });
 
-// Az admin által új háztartásba felvett, belépett felhasználó.
 async function newcomer(email = "hugi@gmail.com", limit = 1) {
   const { body } = await asAdmin("POST", "/users", {
     email,
@@ -64,7 +63,6 @@ test("az első belépéskor a háztartás kezelője a varázslót kapja", async 
   assert.equal(body.members.length, 1);
   assert.equal(body.members[0].isOwner, true);
 
-  // Friss telepítésnél az admin is, a meglévő háztartáshoz csatlakozó tag nem.
   const session = await app.send("GET", "/api/auth/session", { cookie: admin });
   assert.equal(session.body.user.needsSetup, true);
   await asAdmin("POST", "/users", {
@@ -84,7 +82,6 @@ test("a tagkereten belül vehet fel és távolíthat el tagot", async () => {
   for (const wrong of ["", "nem cím", undefined]) {
     assert.equal((await add(wrong as string)).status, 400);
   }
-  // Aki máshol már tag, azt nem veheti át.
   assert.equal((await add(ADMIN)).status, 409);
 
   const added = await add(" XY@gmail.com ");
@@ -155,7 +152,6 @@ test("más háztartás tagja, az admin és a letiltott tag nem távolítható el
   await asAdmin("PUT", `/users/${body.id}/active`, { active: false });
   assert.equal((await hugi.send("DELETE", `/members/${body.id}`)).status, 409);
 
-  // Az admin egy olyan háztartás tagja, amelyiknek más a kezelője.
   await app.pool.query("UPDATE users SET is_owner = false WHERE is_admin");
   await app.pool.query("UPDATE users SET household_id = $1 WHERE is_admin", [
     hugi.householdId,
@@ -218,7 +214,6 @@ test("ha a kezelő elmegy, a következő tag veszi át", async () => {
   });
   let all = await owners();
   assert.deepEqual(all[hugi.householdId], ["xy@gmail.com"]);
-  // Új háztartásba kerülve ő a kezelő, és újra a varázslót kapja.
   const again = await app.login({ email: "hugi@gmail.com" });
   assert.equal(again.body.user.needsSetup, true);
   assert.deepEqual(all[again.body.user.householdId], ["hugi@gmail.com"]);

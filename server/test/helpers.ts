@@ -13,14 +13,12 @@ const TEST_DB = {
   password: "mychef_test",
 };
 
-// Minden tesztfájl saját adatbázist és feltöltési mappát kap, így párhuzamosan futhatnak.
 export async function startTestApp() {
   const database = `test_${randomUUID().replaceAll("-", "")}`;
   const uploadsDir = fs.mkdtempSync(path.join(os.tmpdir(), "mychef-test-"));
 
   const server = new Pool({ ...TEST_DB, database: "postgres", max: 1 });
   await server.query(`CREATE DATABASE ${database}`);
-  // Tulajdonosként kapcsolódik, ezért minden háztartás adatát látja.
   const pool = new Pool({ ...TEST_DB, database, max: 2 });
 
   process.env.DB_HOST = TEST_DB.host;
@@ -31,7 +29,6 @@ export async function startTestApp() {
   process.env.DB_APP_USER = `${database}_app`;
   process.env.UPLOADS_DIR = uploadsDir;
 
-  // Csak a beállítások után töltjük be, mert a db.ts betöltéskor olvassa őket.
   const { createApp } = require("../src/app") as typeof import("../src/app");
   const db = require("../src/db") as typeof import("../src/db");
   const { migrate } =
@@ -41,7 +38,6 @@ export async function startTestApp() {
   const users = require("../src/users") as typeof import("../src/users");
   const app = createApp({
     googleClientId: "teszt.apps.googleusercontent.com",
-    // A Google helyett: a "credential" maga a profil JSON-ben.
     verifyCredential: async (credential) =>
       JSON.parse(credential) as GoogleProfile,
   });
@@ -75,7 +71,6 @@ export async function startTestApp() {
     return {
       status: response.status,
       headers: response.headers,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       body: (isJson ? JSON.parse(text) : text) as any,
     };
   }
@@ -91,7 +86,6 @@ export async function startTestApp() {
     return rows[0].id as number;
   }
 
-  // Belépés a megadott Google-fiókkal. A süti úgy jön vissza, ahogy a böngésző küldené.
   async function login(profile: Partial<GoogleProfile>, cookie?: string) {
     const response = await send("POST", "/api/auth/google", {
       cookie,
@@ -109,7 +103,6 @@ export async function startTestApp() {
     return { ...response, setCookie, cookie: setCookie.split(";")[0] };
   }
 
-  // Háztartásonként egy tesztfelhasználó, aki az első kérésnél lép be.
   const cookies = new Map<number, Promise<string>>();
   async function requestAs(
     household: number,
@@ -129,7 +122,6 @@ export async function startTestApp() {
     return send(method, route, { body, cookie: await cookie });
   }
 
-  // Két üres háztartás, felhasználók nélkül.
   async function resetHouseholds() {
     cookies.clear();
     await pool.query("DELETE FROM users");
@@ -162,7 +154,6 @@ export async function startTestApp() {
       await new Promise((resolve) => listener.close(resolve));
       await db.closePool();
       await pool.end();
-      // A pool.end() nem várja meg, amíg az adatbázis is lezárja a kapcsolatokat.
       for (let i = 0; i < 100; i++) {
         const open = await server.query(
           "SELECT 1 FROM pg_stat_activity WHERE datname = $1",
@@ -214,7 +205,6 @@ export function recipeForm(
   return form;
 }
 
-// Egy valódi, 1x1 képpontos kép.
 export const PNG = {
   type: "image/png",
   data: Uint8Array.from(

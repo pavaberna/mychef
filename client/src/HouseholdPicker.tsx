@@ -7,7 +7,6 @@ type Props = {
   onChange: (value: HouseholdChoice) => void;
 };
 
-// Meglévő háztartás, vagy egy új, amelyet majd az első tagja nevez el.
 export function HouseholdPicker({ households, value, onChange }: Props) {
   return (
     <select

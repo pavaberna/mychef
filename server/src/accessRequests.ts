@@ -4,7 +4,6 @@ import { HttpError } from "./errors";
 import type { GoogleProfile } from "./google";
 import { PROVIDER } from "./users";
 
-// Ennél több elbírálatlan kérelem nem gyűlhet össze.
 export const MAX_PENDING = 50;
 
 export async function isRegistrationOpen() {
@@ -25,8 +24,6 @@ export async function countPendingRequests() {
   return result.rows[0].count as number;
 }
 
-// Kérhet-e hozzáférést az, akit nem engedtünk be. Már felvett (pl. letiltott)
-// címmel és elutasított fiókkal nem.
 export async function requestState(
   profile: GoogleProfile,
 ): Promise<"allowed" | "pending" | "denied"> {

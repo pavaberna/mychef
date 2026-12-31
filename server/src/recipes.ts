@@ -5,8 +5,6 @@ import { fetchPreview, type Preview } from "./linkPreview";
 import type { SavedImage } from "./uploads";
 import type { RecipeIngredientInput, RecipeInput } from "./validation";
 
-// Háztartásonként ennyi hely van a képeknek. Egy átalakított kép nagyjából
-// 0,2-0,4 MB, így ez legalább ezer fényképes receptre elég.
 export const IMAGE_QUOTA = 500 * 1024 * 1024;
 
 export async function getImageUsage(db: Db) {
@@ -16,8 +14,6 @@ export async function getImageUsage(db: Db) {
   return result.rows[0].used as number;
 }
 
-// Az új kép mentése után, még a véglegesítés előtt ellenőriz. A zár miatt két
-// egyszerre érkező feltöltés sem lépheti túl a korlátot.
 async function checkImageQuota(client: PoolClient) {
   await client.query(
     "SELECT pg_advisory_xact_lock(727275, current_household())",
@@ -34,7 +30,6 @@ async function checkImageQuota(client: PoolClient) {
 }
 
 export async function getAllRecipes(db: Db) {
-  // cooked_dates: a főzések napjai, a legutóbbi elöl.
   const recipes = await db.query(`
     SELECT r.id, r.name, r.description, r.image_path, r.source_url,
       r.preview_title, r.preview_image, r.created_at, ARRAY(
@@ -67,7 +62,6 @@ async function saveIngredients(
   ingredients: RecipeIngredientInput[],
 ) {
   for (const [index, ing] of ingredients.entries()) {
-    // Az ON CONFLICT ... DO UPDATE miatt a már létező hozzávaló id-ját is visszaadja.
     const saved = await client.query(
       `INSERT INTO ingredients (name) VALUES ($1)
        ON CONFLICT (household_id, name) DO UPDATE SET name = EXCLUDED.name
@@ -110,7 +104,6 @@ export async function createRecipe(
   });
 }
 
-// Ha a link nem változott, a meglévő előnézet marad, és csak a hiányzó részt pótoljuk.
 async function previewForUpdate(db: Db, id: number, url: string | null) {
   const result = await db.query(
     "SELECT source_url, preview_title, preview_image FROM recipes WHERE id = $1",
@@ -195,7 +188,6 @@ export async function deleteRecipe(
   return result.rows[0];
 }
 
-// Csak a saját háztartás receptjéhez tartozó képet szolgáljuk ki.
 export async function hasImage(db: Db, imagePath: string) {
   const result = await db.query(
     "SELECT 1 FROM recipes WHERE image_path = $1 LIMIT 1",

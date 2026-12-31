@@ -1,34 +1,55 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Check } from "lucide-react";
+import { clearBought, setBought } from "./api";
+import { formatQuantity } from "./text";
 import { itemKey, type ShoppingItem, type ShoppingListData } from "./types";
-
-const STORAGE_KEY = "mychef-bought";
-
-function loadBought(): string[] {
-  return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
-}
 
 type Props = {
   list: ShoppingListData;
+  onChanged: () => Promise<void>;
+  onError: (error: unknown) => void;
 };
 
-export function ShoppingTrip({ list }: Props) {
-  const [bought, setBought] = useState<string[]>(loadBought);
+export function ShoppingTrip({ list, onChanged, onError }: Props) {
+  const [pending, setPending] = useState<ReadonlyMap<string, boolean>>(
+    new Map(),
+  );
+  const lastTap = useRef(new Map<string, number>());
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
 
-  function saveBought(next: string[]) {
-    setBought(next);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  const isBought = (item: ShoppingItem) =>
+    pending.get(itemKey(item)) ?? item.bought;
+
+  async function save(change: () => Promise<void>) {
+    const saved = queue.current.then(change);
+    queue.current = saved.catch(() => {});
+    try {
+      await saved;
+      await onChanged();
+    } catch (err) {
+      onError(err);
+      await onChanged().catch(() => {});
+    }
   }
 
-  function toggle(item: ShoppingItem) {
+  async function toggle(item: ShoppingItem) {
     const key = itemKey(item);
-    saveBought(
-      bought.includes(key) ? bought.filter((k) => k !== key) : [...bought, key],
-    );
+    const bought = !isBought(item);
+    const tap = (lastTap.current.get(key) ?? 0) + 1;
+    lastTap.current.set(key, tap);
+    setPending((old) => new Map(old).set(key, bought));
+
+    await save(() => setBought(item, bought));
+    if (lastTap.current.get(key) !== tap) return;
+    setPending((old) => {
+      const next = new Map(old);
+      next.delete(key);
+      return next;
+    });
   }
 
-  const toBuy = list.items.filter((item) => !bought.includes(itemKey(item)));
-  const done = list.items.filter((item) => bought.includes(itemKey(item)));
+  const toBuy = list.items.filter((item) => !isBought(item));
+  const done = list.items.filter(isBought);
   const progress =
     list.items.length === 0 ? 0 : (done.length / list.items.length) * 100;
 
@@ -55,6 +76,12 @@ export function ShoppingTrip({ list }: Props) {
             }`}
           >
             {item.name}
+            {item.have && !isDone && (
+              <span className="block text-xs font-normal text-stone-500">
+                ebből már megvan: {formatQuantity(item.have.quantity)}{" "}
+                {item.have.unit}
+              </span>
+            )}
           </span>
           {item.quantity !== null && (
             <span
@@ -111,7 +138,7 @@ export function ShoppingTrip({ list }: Props) {
       {done.length > 0 && (
         <button
           type="button"
-          onClick={() => saveBought([])}
+          onClick={() => save(clearBought)}
           className="mx-auto mt-4 block text-sm text-stone-500 hover:text-emerald-700 hover:underline"
         >
           Pipák törlése (új bevásárlás)

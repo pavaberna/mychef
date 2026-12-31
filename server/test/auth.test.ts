@@ -65,7 +65,6 @@ test("csak a felvett cím léphet be", async () => {
   assert.match(stranger.body.error, /idegen@gmail\.com/);
   assert.equal(stranger.setCookie, "");
 
-  // Más levelezőnél a Google nem kezeskedik azért, hogy a cím még az övé.
   const untrusted = await app.login({
     email: "ceges@freemail.hu",
     emailTrusted: false,
@@ -160,7 +159,6 @@ test("kijelentkezés után az ellopott süti sem használható", async () => {
   assert.deepEqual(statuses, [401, 200]);
   assert.equal((await app.send("POST", "/api/auth/logout")).status, 204);
 
-  // Újbóli belépéskor a böngésző régi belépése megszűnik.
   const again = await app.login({ email: "anna@gmail.com" }, laptop.cookie);
   assert.notEqual(again.cookie, laptop.cookie);
   assert.equal(await count("sessions"), 1);
@@ -173,7 +171,6 @@ test("a belépés lejár, de használat közben meghosszabbodik", async () => {
   assert.match(setCookie, /SameSite=Lax/);
   assert.match(setCookie, /Max-Age=2592000/);
 
-  // Az adatbázisban csak a lenyomat van, a süti értéke nincs.
   const { rows } = await app.pool.query("SELECT token_hash FROM sessions");
   assert.ok(!cookie.includes(rows[0].token_hash));
 
@@ -228,7 +225,6 @@ test("hibás belépési kérés és túl sok próbálkozás", async () => {
   });
   assert.equal(bad.status, 401);
 
-  // Külön látogatónként számol, a proxytól kapott cím alapján.
   const attempt = (ip: string) =>
     app.send("POST", "/api/auth/google", {
       headers: { "x-forwarded-for": ip },
@@ -252,7 +248,6 @@ test("az admin mindig be tud lépni", async () => {
   const { body } = await app.login({ email: "anna@gmail.com" });
   assert.equal(body.user.isAdmin, true);
 
-  // Ha az .env-be másik cím kerül, a régi admin sima felhasználó lesz.
   await app.pool.query("UPDATE users SET household_id = 2");
   await app.pool.query("DELETE FROM households WHERE id = 1");
   await app.users.ensureAdmin("peti@gmail.com");

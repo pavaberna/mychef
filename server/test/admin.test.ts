@@ -28,7 +28,6 @@ async function overview() {
 
 const adminId = async () => (await overview()).households[0].users[0].id;
 
-// Hozzáférés kérése a megadott Google-fiókkal, külön címről.
 let ip = 0;
 const requestAs = (email: string, extra: object = {}) =>
   app.send("POST", "/api/auth/request", {
@@ -112,7 +111,6 @@ test("felvétel új és meglévő háztartásba", async () => {
   const login = await app.login({ email: "hugi@gmail.com" });
   assert.equal(login.body.user.householdId, households[2].id);
 
-  // Hibás kérésnél új háztartás sem marad hátra.
   const attempts: [unknown, number][] = [
     [{ email: "h.ugi@gmail.com", household: { new: true } }, 409],
     [{ email: "nem cím", household: { new: true } }, 400],
@@ -153,7 +151,6 @@ test("letiltás, engedélyezés, kiléptetés, törlés", async () => {
   assert.equal(await works(bela.cookie), 401);
   assert.equal((await login()).status, 403);
   await send("PUT", `/users/${id}/active`, { active: true });
-  // A letiltás előtti belépés nem éled fel, újra be kell lépni.
   assert.equal(await works(bela.cookie), 401);
   bela = await login();
   assert.equal(await works(bela.cookie), 200);
@@ -187,7 +184,6 @@ test("áthelyezés után az új háztartást látja", async () => {
   });
   assert.equal(body[0].name, "Admin levese");
 
-  // Ugyanoda helyezve nem lépteti ki.
   await send("PUT", `/users/${id}/household`, { household: { id: 1 } });
   assert.equal(
     (await app.send("GET", "/api/recipes", { cookie: bela.cookie })).status,
@@ -210,7 +206,6 @@ test("az admin nem tudja kizárni saját magát", async () => {
   ] as const) {
     assert.equal((await send(method, route, body)).status, 409, route);
   }
-  // A kiléptetés csak a többi eszközére vonatkozik.
   assert.equal((await send("POST", `/users/${id}/sign-out`)).status, 204);
   await overview();
   const { status } = await app.send("GET", "/api/recipes", {
@@ -245,12 +240,10 @@ test("háztartás átnevezése és törlése", async () => {
   assert.equal((await overview()).households[1].recipeCount, 1);
   assert.equal(app.uploadedFiles().length, 2);
 
-  // Amíg van tagja, nem törölhető.
   assert.equal((await send("DELETE", "/households/2")).status, 409);
   await send("DELETE", `/users/${id}`);
   assert.equal((await send("DELETE", "/households/2")).status, 204);
   assert.equal((await send("DELETE", "/households/2")).status, 404);
-  // A képek törlése a válasz után, a háttérben fejeződik be.
   for (let i = 0; i < 50 && app.uploadedFiles().length !== 1; i++) {
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
@@ -286,7 +279,6 @@ test("kérelem beküldése és jóváhagyása", async () => {
   const session = await app.send("GET", "/api/auth/session", { cookie });
   assert.equal(session.body.pendingRequests, 1);
 
-  // Jóváhagyásig nem léphet be.
   const waiting = await login();
   assert.equal(waiting.status, 403);
   assert.equal(waiting.body.request, "pending");
@@ -299,7 +291,6 @@ test("kérelem beküldése és jóváhagyása", async () => {
   assert.equal((await approve({ new: true })).status, 204);
   assert.equal((await approve({ new: true })).status, 404);
 
-  // Csak az a Google-fiók léphet be, amelyik a kérelmet küldte.
   const impostor = await app.login({ email: "uj@gmail.com", subject: "másik" });
   assert.equal(impostor.status, 403);
   const accepted = await login();
@@ -328,10 +319,8 @@ test("elutasított, letiltott és nem megbízható fiók nem kérhet", async () 
     403,
   );
 
-  // Az elutasított kérelem törlése után újra kérhet.
   assert.equal((await send("DELETE", `/requests/${id}`)).status, 204);
   assert.equal((await requestAs("rossz@gmail.com")).status, 204);
-  // Ha közben kézzel felveszik, a kérelme eltűnik.
   await send("POST", "/users", {
     email: "rossz@gmail.com",
     household: { id: 1 },

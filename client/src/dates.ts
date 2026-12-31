@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 
-// A napokat "2026-12-30" alakú szövegként kezeljük, helyi idő szerint.
 export function toDateString(date: Date) {
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
@@ -18,7 +17,6 @@ export function addDays(text: string, count: number) {
   return toDateString(date);
 }
 
-// "január 6–12." vagy "december 30. – január 5." Az év a dátumválasztóban látszik.
 export function formatRange(from: string, to: string) {
   const [first, last] = [from, to].map((text) =>
     parseDate(text).toLocaleDateString("hu-HU", {
@@ -32,12 +30,10 @@ export function formatRange(from: string, to: string) {
     : `${first} – ${last}`;
 }
 
-// "2026-12-23" -> "2026.12.23."
 export function formatDate(text: string) {
   return `${text.replaceAll("-", ".")}.`;
 }
 
-// A mai nap. Éjfél után magától átvált, akkor is, ha az app nyitva maradt.
 export function useToday() {
   const [today, setToday] = useState(() => toDateString(new Date()));
 

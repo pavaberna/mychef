@@ -1,16 +1,11 @@
--- Felhasználók és belépések. Ezek nem egy háztartáshoz tartozó adatok, ezért
--- csak a belépést kezelő kód láthatja őket (app.scope = 'auth').
-
 CREATE FUNCTION is_auth_scope() RETURNS BOOLEAN
 LANGUAGE sql STABLE
 AS $$ SELECT coalesce(current_setting('app.scope', true), '') = 'auth' $$;
 
 CREATE TABLE users (
     id           SERIAL PRIMARY KEY,
-    -- Szándékosan nincs CASCADE: háztartást csak felhasználók nélkül lehet törölni.
     household_id INTEGER NOT NULL REFERENCES households(id),
     email        TEXT NOT NULL,
-    -- Egységes alak az összehasonlításhoz (kisbetű, Gmailnél pontok nélkül).
     email_key    TEXT NOT NULL UNIQUE,
     name         TEXT,
     picture      TEXT,
@@ -21,8 +16,6 @@ CREATE TABLE users (
 );
 CREATE INDEX ON users (household_id);
 
--- Mivel léphet be a felhasználó. Külön tábla, hogy később más belépési mód is
--- kerülhessen a Google mellé. A subject a szolgáltató állandó azonosítója.
 CREATE TABLE user_identities (
     provider TEXT NOT NULL,
     subject  TEXT NOT NULL,
@@ -31,8 +24,6 @@ CREATE TABLE user_identities (
     UNIQUE (user_id, provider)
 );
 
--- A belépési kódnak csak a lenyomatát tároljuk, így az adatbázisból kiolvasva
--- senki nevében nem lehet belépni.
 CREATE TABLE sessions (
     token_hash TEXT PRIMARY KEY,
     user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

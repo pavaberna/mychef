@@ -1,5 +1,3 @@
--- Az alap táblák. Az IF NOT EXISTS miatt a korábban (init.sql-lel) létrehozott
--- adatbázison is lefuthat: ami már megvan, ahhoz nem nyúl.
 CREATE TABLE IF NOT EXISTS recipes (
     id         SERIAL PRIMARY KEY,
     name       TEXT NOT NULL,
@@ -60,7 +58,6 @@ CREATE TABLE IF NOT EXISTS shopping_adjustment (
     PRIMARY KEY (ingredient_id, unit_group)
 );
 
--- Régebbi adatbázisokból hiányozhatnak ezek az oszlopok.
 ALTER TABLE recipes
     ADD COLUMN IF NOT EXISTS source_url TEXT,
     ADD COLUMN IF NOT EXISTS preview_title TEXT,

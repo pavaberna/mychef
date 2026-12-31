@@ -1,4 +1,3 @@
-// A nap magyar idő szerint vált, akkor is, ha a szerver órája UTC szerint jár.
 const formatter = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Europe/Budapest",
   year: "numeric",

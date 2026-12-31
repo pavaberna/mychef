@@ -1,5 +1,3 @@
-// A Google belépés gombja. A szkriptet a Google szabálya szerint tőlük kell
-// betölteni, és csak akkor töltjük be, amikor a belépőoldal megjelenik.
 const SCRIPT_URL = "https://accounts.google.com/gsi/client";
 
 type GoogleId = {
@@ -28,7 +26,6 @@ function loadGoogle(clientId: string) {
     script.src = SCRIPT_URL;
     script.async = true;
     const fail = () => {
-      // Így az újrapróbálás tényleg újra letölti.
       loading = null;
       script.remove();
       reject(new Error("A Google-belépés nem töltődött be."));
@@ -37,7 +34,6 @@ function loadGoogle(clientId: string) {
     script.onload = () => {
       const id = window.google?.accounts.id;
       if (!id) return fail();
-      // Oldalanként csak egyszer hívható, ezért a visszahívás cserélhető.
       id.initialize({
         client_id: clientId,
         callback: (response) => onCredential(response.credential),

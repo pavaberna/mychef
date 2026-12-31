@@ -8,8 +8,6 @@ import { IMAGE_QUOTA, getImageUsage } from "./recipes";
 import type { User } from "./users";
 import { parseEmail, parseHouseholdName, parseId } from "./validation";
 
-// Lefoglalja a háztartást a tranzakció végéig, így két egyszerre érkező kérés
-// sem lépheti túl a keretet. A receptek mentését nem akadályozza.
 export async function lockHousehold(client: PoolClient, id: number) {
   const result = await client.query(
     `SELECT id, invite_limit AS "inviteLimit" FROM households
@@ -30,8 +28,6 @@ export async function countMembers(client: PoolClient, householdId: number) {
   return result.rows[0].count as number;
 }
 
-// Ha a háztartásnak nincs kezelője (új, vagy a régi elment), a legrégebbi tagja
-// lesz az.
 export async function ensureOwner(client: PoolClient, householdId: number) {
   await client.query(
     `UPDATE users SET is_owner = true
@@ -68,7 +64,6 @@ export async function insertMember(
 
 const currentUser = (res: Response) => res.locals.user as User;
 
-// A saját háztartás módosításához: lefoglalja, és ellenőrzi, hogy ő a kezelője.
 async function lockOwnHousehold(client: PoolClient, user: User) {
   const household = await lockHousehold(client, user.householdId);
   const owner = await client.query(
@@ -81,8 +76,6 @@ async function lockOwnHousehold(client: PoolClient, user: User) {
   return household;
 }
 
-// A saját háztartás: neve és tagjai. Az azonosítója mindig a belépésből jön,
-// így más háztartását nem lehet megadni.
 export function householdRoutes() {
   const router = Router();
 
@@ -125,7 +118,6 @@ export function householdRoutes() {
 
   router.post(
     "/members",
-    // Hogy ne lehessen vele címeket próbálgatni.
     rateLimit({
       windowMs: 60 * 60 * 1000,
       limit: 20,
@@ -141,7 +133,6 @@ export function householdRoutes() {
       const id = await authDb.transaction(async (client) => {
         const household = await lockOwnHousehold(client, currentUser(res));
         const count = await countMembers(client, household.id);
-        // A kezelő maga nem számít bele a keretbe.
         if (count - 1 >= household.inviteLimit) {
           throw new HttpError(
             409,
@@ -174,7 +165,6 @@ export function householdRoutes() {
       );
       const member = found.rows[0];
       if (!member) throw new HttpError(404, "Ez a tag már nem létezik");
-      // Különben törléssel és újbóli felvétellel megkerülhető lenne a tiltás.
       if (member.isAdmin || !member.active) {
         throw new HttpError(409, "Ezt a tagot csak az admin módosíthatja");
       }

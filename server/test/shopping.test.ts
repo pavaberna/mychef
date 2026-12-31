@@ -33,9 +33,12 @@ async function list() {
     items: {
       type: string;
       id: number;
+      group: string;
       name: string;
       quantity: number | null;
       unit: string | null;
+      bought: boolean;
+      have: { quantity: number; unit: string | null } | null;
     }[];
     removedCount: number;
   };
@@ -83,7 +86,10 @@ test("ugyanaz a recept kétszer hozzáadva is egyszer számít", async () => {
 test("levétel és visszaállítás", async () => {
   await planned("A", [{ name: "liszt", quantity: 200, unit: "g" }]);
   const { items } = await list();
-  await app.request("DELETE", `/api/shopping-list/items/${items[0].id}`);
+  await app.request(
+    "DELETE",
+    `/api/shopping-list/items/${items[0].id}?group=${encodeURIComponent(items[0].group)}`,
+  );
   assert.deepEqual(await list(), { items: [], removedCount: 1 });
   await app.request("DELETE", "/api/shopping-list/removed");
   assert.deepEqual(await summary(), [["liszt", 20, "dkg"]]);
@@ -201,7 +207,21 @@ test("hibás kérésekre 4xx a válasz", async () => {
     ["PUT", `/api/meal-plan/${id}`, { planDate: "holnap" }, 400],
     ["PUT", `/api/meal-plan/${id}`, {}, 400],
     ["POST", "/api/meal-plan/99999", undefined, 404],
-    ["DELETE", "/api/shopping-list/items/99999", undefined, 404],
+    ["DELETE", "/api/shopping-list/items/99999?group=db", undefined, 404],
+    ["DELETE", "/api/shopping-list/items/1", undefined, 400],
+    ["PUT", "/api/shopping-list/bought", {}, 400],
+    [
+      "PUT",
+      "/api/shopping-list/bought",
+      { type: "ingredient", id: 99999, group: "", bought: true },
+      404,
+    ],
+    [
+      "PUT",
+      "/api/shopping-list/bought",
+      { type: "custom", id: 99999, group: "", bought: true },
+      404,
+    ],
     ["PUT", "/api/shopping-list/items/1", { quantity: null }, 400],
     ["PUT", "/api/shopping-list/items/1", { quantity: "sok" }, 400],
     ["PUT", "/api/shopping-list/items/99999", { quantity: 1 }, 404],
@@ -243,4 +263,165 @@ test("a használt saját mértékegység nem törölhető", async () => {
   await app.request("DELETE", `/api/recipes/${id}`);
   assert.equal((await app.request("DELETE", url)).status, 204);
   assert.deepEqual((await app.request("GET", "/api/units")).body, []);
+});
+
+type Item = Awaited<ReturnType<typeof list>>["items"][number];
+
+async function tick(name: string, bought = true) {
+  const item = (await list()).items.find((item) => item.name === name)!;
+  const response = await app.request("PUT", "/api/shopping-list/bought", {
+    ...item,
+    bought,
+  });
+  assert.equal(response.status, 204);
+}
+
+const ticked = async () =>
+  (await list()).items.filter((item) => item.bought).map((item) => item.name);
+
+test("a pipák a szerveren maradnak meg, és egyszerre törölhetők", async () => {
+  await planned("A", [
+    { name: "liszt", quantity: 200, unit: "g" },
+    { name: "só" },
+  ]);
+  await app.request("POST", "/api/shopping-list/custom", { name: "szalvéta" });
+  for (const name of ["liszt", "só", "szalvéta"]) await tick(name);
+  assert.deepEqual(await ticked(), ["liszt", "só", "szalvéta"]);
+
+  await tick("só", false);
+  await tick("só", false);
+  assert.deepEqual(await ticked(), ["liszt", "szalvéta"]);
+  await app.request("DELETE", "/api/shopping-list/bought");
+  assert.deepEqual(await ticked(), []);
+  assert.equal((await list()).items.length, 3);
+});
+
+test("ha több kell a megvettnél, a tétel visszakerül a listára", async () => {
+  const flour = (quantity: number) => [{ name: "liszt", quantity, unit: "g" }];
+  const find = async () => (await list()).items[0] as Item;
+  await planned("A", flour(300));
+  await tick("liszt");
+  const second = await planned("B", flour(500));
+  let item = await find();
+  assert.deepEqual(
+    [item.quantity, item.unit, item.bought, item.have],
+    [80, "dkg", false, { quantity: 30, unit: "dkg" }],
+  );
+  await tick("liszt");
+  assert.deepEqual(await ticked(), ["liszt"]);
+
+  await app.request("DELETE", `/api/meal-plan/${second}`);
+  assert.deepEqual(await ticked(), ["liszt"]);
+  await app.request("POST", `/api/meal-plan/${second}`);
+  item = await find();
+  assert.deepEqual([item.bought, item.have?.quantity], [false, 30]);
+
+  await app.request("PUT", "/api/shopping-list/bought", {
+    ...item,
+    quantity: 50,
+    unit: "dkg",
+    bought: true,
+  });
+  item = await find();
+  assert.deepEqual([item.bought, item.have?.quantity], [false, 50]);
+});
+
+test("a listáról lekerült tétel később nem jön vissza kipipálva", async () => {
+  const id = await planned("A", [
+    { name: "liszt", quantity: 200, unit: "g" },
+    { name: "só" },
+  ]);
+  await tick("liszt");
+  await tick("só");
+  await app.request("DELETE", `/api/meal-plan/${id}`);
+  await app.request("POST", `/api/meal-plan/${id}`);
+  assert.deepEqual(await ticked(), []);
+
+  await tick("liszt");
+  const [item] = (await list()).items;
+  await app.request(
+    "DELETE",
+    `/api/shopping-list/items/${item.id}?group=${encodeURIComponent(item.group)}`,
+  );
+  await app.request("DELETE", "/api/shopping-list/removed");
+  assert.deepEqual(await ticked(), []);
+});
+
+test("saját tétel pipája a mennyiség változásakor lekerül", async () => {
+  const add = (quantity: number) =>
+    app.request("POST", "/api/shopping-list/custom", {
+      name: "sör",
+      quantity,
+      unit: "db",
+    });
+  await add(2);
+  await tick("sör");
+  const [beer] = (await list()).items;
+  const url = `/api/shopping-list/custom/${beer.id}`;
+  await app.request("PUT", url, { quantity: 2, unit: "db" });
+  assert.deepEqual(await ticked(), ["sör"]);
+  await add(4);
+  assert.deepEqual(await summary(), [["sör", 6, "db"]]);
+  assert.deepEqual(await ticked(), []);
+});
+
+test("levételkor a hozzávaló másik mértékegységű sora marad", async () => {
+  await planned("A", [{ name: "répa", quantity: 3, unit: "db" }]);
+  await planned("B", [{ name: "répa", quantity: 200, unit: "g" }]);
+  await planned("C", [{ name: "répa" }]);
+  const { items } = await list();
+  assert.equal(items.length, 2);
+  const pieces = items.find((item) => item.unit === "db")!;
+  await tick("répa");
+  await app.request("DELETE", `/api/shopping-list/items/${pieces.id}?group=db`);
+  assert.deepEqual(await summary(), [["répa", 20, "dkg"]]);
+  assert.equal((await list()).removedCount, 1);
+  const mass = (await list()).items[0];
+  await app.request(
+    "DELETE",
+    `/api/shopping-list/items/${mass.id}?group=${encodeURIComponent(mass.group)}`,
+  );
+  assert.deepEqual(await list(), { items: [], removedCount: 2 });
+});
+
+test("a változatszám a módosításoktól nő, háztartásonként külön", async () => {
+  await app.pool.query(
+    "INSERT INTO households (id, name) VALUES (77, 'Másik') ON CONFLICT DO NOTHING",
+  );
+  const version = async (household = 1) =>
+    (await app.requestAs(household, "GET", "/api/version")).body as string;
+  const waitForChange = async (old: string) => {
+    for (let i = 0; i < 100; i++) {
+      if ((await version()) !== old) return version();
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    throw new Error("Nem változott");
+  };
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  const other = await version(77);
+  const start = await version();
+  await list();
+  await app.request("PUT", "/api/shopping-list/order", {});
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(await version(), start);
+
+  await planned("A", [{ name: "só" }]);
+  const afterPlan = await waitForChange(start);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  const settled = await version();
+  assert.ok(afterPlan);
+  await tick("só");
+  await waitForChange(settled);
+  assert.equal(await version(77), other);
+});
+
+test("a kerekítve látszó mennyiség is kipipálható", async () => {
+  await planned("A", [{ name: "liszt", quantity: 1234.56, unit: "g" }]);
+  assert.deepEqual(await summary(), [["liszt", 1.23, "kg"]]);
+  await tick("liszt");
+  assert.deepEqual(await ticked(), ["liszt"]);
+  await planned("B", [{ name: "só" }]);
+  const { body } = await app.request("GET", "/api/meal-plan");
+  await app.request("DELETE", `/api/meal-plan/${body[1].recipe_id}`);
+  assert.deepEqual(await ticked(), ["liszt"]);
 });

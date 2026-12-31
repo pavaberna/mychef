@@ -43,7 +43,6 @@ export function RecipeCard({
         }`}
       >
         <div
-          // A kártya épp nem látható oldala billentyűzettel se legyen elérhető.
           inert={flipped}
           className={`absolute inset-0 flex flex-col overflow-hidden rounded-2xl bg-white shadow-sm backface-hidden ${
             selected ? "ring-2 ring-emerald-600" : "ring-1 ring-stone-200"
@@ -73,7 +72,6 @@ export function RecipeCard({
             <h3 className="truncate font-semibold text-stone-900">
               {recipe.name}
             </h3>
-            {/* A sor üresen is megmarad, hogy a kártyák egy vonalban legyenek. */}
             <p className="mt-0.5 h-4 truncate text-xs text-stone-400">
               {recipe.cooked_dates.length > 0 &&
                 `Utoljára elkészítve: ${formatDate(recipe.cooked_dates[0])}`}

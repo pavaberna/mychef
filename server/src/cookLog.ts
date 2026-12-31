@@ -1,10 +1,8 @@
 import type { Db } from "./db";
 import { HttpError } from "./errors";
-import { cleanUpAdjustments } from "./shoppingList";
+import { cleanUpShoppingList } from "./shoppingList";
 import { todayString } from "./today";
 
-// Ami egy elmúlt napra volt betervezve, az kikerül a menüből, és bekerül a
-// naplóba. Egyetlen SQL-utasítás, így félúton nem veszhet el semmi.
 export async function archivePastMeals(db: Db) {
   const result = await db.query(
     `WITH past AS (
@@ -17,14 +15,13 @@ export async function archivePastMeals(db: Db) {
      SELECT count(*)::int AS count FROM past`,
     [todayString()],
   );
-  if (result.rows[0].count > 0) await cleanUpAdjustments(db);
+  if (result.rows[0].count > 0) await cleanUpShoppingList(db);
 }
 
 export async function addCookedDate(db: Db, recipeId: number, date: string) {
   if (date > todayString()) {
     throw new HttpError(400, "Jövőbeli nap nem vehető fel");
   }
-  // Ha nincs ilyen recept, az idegen kulcs hibájából 404-es válasz lesz.
   await db.query(
     "INSERT INTO cook_log (recipe_id, cooked_on) VALUES ($1, $2) ON CONFLICT DO NOTHING",
     [recipeId, date],

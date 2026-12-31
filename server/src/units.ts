@@ -82,8 +82,6 @@ export function sumIngredients(
     }
   }
 
-  // Mennyiség nélkül ("só", "1 tk só") egy hozzávaló csak egyszer szerepeljen,
-  // és csak akkor, ha nincs belőle mennyiséggel megadott tétel is.
   const listed = new Set<number>();
   for (const total of totals.values()) {
     if (total.amount !== null && total.amount > 0) {
@@ -103,12 +101,16 @@ export function sumIngredients(
         ? {
             ingredient_id: total.ingredient_id,
             name: total.name,
+            group: "",
+            amount: null,
             quantity: null,
             unit: null,
           }
         : {
             ingredient_id: total.ingredient_id,
             name: total.name,
+            group: total.group,
+            amount: total.amount,
             ...toDisplayUnit(total.group, total.amount),
           },
     );

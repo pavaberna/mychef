@@ -1,4 +1,3 @@
-// Az űrlapok és oldalak közös kinézete.
 export const CARD = "rounded-2xl border border-stone-200 bg-white p-4 sm:p-5";
 export const FIELD =
   "w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm focus:outline-2 focus:outline-emerald-600";

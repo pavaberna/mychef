@@ -59,7 +59,6 @@ export function RecipeForm({ recipe, onSaved, onCancel }: Props) {
   }
 
   useEffect(() => {
-    // Csak a gépelés közbeni ajánlásokhoz kell, nélküle is menthető a recept.
     fetchIngredients().then(setCatalog, console.error);
   }, []);
 
@@ -208,7 +207,6 @@ export function RecipeForm({ recipe, onSaved, onCancel }: Props) {
           {rows.map((row, index) => (
             <div
               key={index}
-              // Mobilon a név külön sorba kerül, hogy elférjen.
               className="flex flex-wrap gap-2 pb-2 sm:flex-nowrap sm:pb-0"
             >
               <input

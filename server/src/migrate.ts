@@ -6,21 +6,16 @@ import { adminConfig, appRole } from "./db";
 const migrationsDir = path.resolve(__dirname, "../migrations");
 const LOCK_ID = 727274;
 
-// Induláskor lefuttatja azokat a migrations/*.sql fájlokat, amelyek ezen az
-// adatbázison még nem futottak le. Egy tranzakció az egész: ha bármelyik
-// hibás, az adatbázis úgy marad, ahogy volt.
 export async function migrate() {
   const client = new Client(adminConfig);
   await client.connect();
   try {
     await client.query("BEGIN");
-    // Ha egyszerre két példány indul, a második megvárja az elsőt.
     await client.query("SELECT pg_advisory_xact_lock($1)", [LOCK_ID]);
     await runMigrations(client);
     await setUpAppRole(client);
     await client.query("COMMIT");
   } finally {
-    // COMMIT nélkül a kapcsolat bontása mindent visszavon.
     await client.end();
   }
 }
@@ -48,9 +43,6 @@ async function runMigrations(client: Client) {
   }
 }
 
-// A szerver felhasználója csak azokhoz a táblákhoz kap jogot, amelyeken be van
-// kapcsolva a háztartások szétválasztása. Ha egy új táblán ez kimaradna, a
-// szerver hibát kap, és nem mások adatait.
 async function setUpAppRole(client: Client) {
   const role = client.escapeIdentifier(appRole.user);
   const existing = await client.query(

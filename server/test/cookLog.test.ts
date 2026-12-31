@@ -142,7 +142,6 @@ test("lejáratkor a felfelé átírt mennyiség is eltűnik, a saját tétel mar
   await expire();
   assert.deepEqual(await list(), [["liszt", 1, "kg"]]);
 
-  // Már csak saját tétel: ha átírja, az új mennyiség marad meg.
   await app.request("PUT", url, { quantity: 2, unit: "kg" });
   const id = await planned("C", null);
   assert.deepEqual(await list(), [["liszt", 2.2, "kg"]]);
@@ -167,6 +166,7 @@ test("a migráció újraindításkor nem fut le még egyszer", async () => {
       "006_tagkeret.sql",
       "007_felveheto_tagok.sql",
       "008_kepek.sql",
+      "009_kozos_hasznalat.sql",
     ],
   );
 });

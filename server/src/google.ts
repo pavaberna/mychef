@@ -1,11 +1,8 @@
 import { OAuth2Client } from "google-auth-library";
 
 export type GoogleProfile = {
-  // A Google-fiók állandó azonosítója. Az e-mail-cím változhat, ez nem.
   subject: string;
   email: string;
-  // Biztosan a fiók tulajdonosáé-e a cím. A Google csak a Gmail- és a céges
-  // (Workspace) címekért kezeskedik, más szolgáltatónál közben gazdát cserélhetett.
   emailTrusted: boolean;
   name: string | null;
   picture: string | null;
@@ -13,8 +10,6 @@ export type GoogleProfile = {
 
 export type VerifyCredential = (credential: string) => Promise<GoogleProfile>;
 
-// Ellenőrzi, hogy a belépést tényleg a Google írta alá, a mi appunknak szól,
-// és nem járt le.
 export function createGoogleVerifier(clientId: string): VerifyCredential {
   const client = new OAuth2Client();
 

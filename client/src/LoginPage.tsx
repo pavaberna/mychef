@@ -16,7 +16,6 @@ export function LoginPage({ googleClientId, message, onSignedIn }: Props) {
   const busyRef = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Ha nincs hozzáférése, de kérhet: ezzel az igazolással küldjük el a kérelmet.
   const [requestCredential, setRequestCredential] = useState<string | null>(
     null,
   );

@@ -103,7 +103,6 @@ export function UnitSelect({ value, unitList, onChange, className }: Props) {
       onChange(saved);
       cancel();
     } catch (err) {
-      // A böngésző saját buborékában jelenik meg, közvetlenül a mezőnél.
       inputRef.current?.setCustomValidity(errorMessage(err));
       inputRef.current?.reportValidity();
     }
@@ -133,7 +132,6 @@ export function UnitSelect({ value, unitList, onChange, className }: Props) {
               save();
             }
             if (e.key === "Escape") {
-              // Csak a mezőt zárja be, a körülötte lévő ablakot ne.
               e.preventDefault();
               cancel();
             }

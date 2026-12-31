@@ -6,12 +6,9 @@ import { Modal } from "./Modal";
 import { SetupWizard } from "./SetupWizard";
 import type { Session } from "./types";
 
-// Eldönti, hogy a belépőoldal vagy maga az app látszik.
 export function AuthGate() {
   const [session, setSession] = useState<Session | null>(null);
   const [failed, setFailed] = useState(false);
-  // Használat közben járt le a belépés. Az app a háttérben megmarad, így a
-  // félig megírt recept sem vész el.
   const [expired, setExpired] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
@@ -20,7 +17,6 @@ export function AuthGate() {
 
     fetchSession().then(setSession, () => setFailed(true));
 
-    // Visszatéréskor megnézi, nem lépett-e ki vagy be közben más egy másik lapon.
     function check() {
       if (document.visibilityState !== "visible") return;
       fetchSession().then(
@@ -32,7 +28,6 @@ export function AuthGate() {
           setExpired(!fresh.user);
         },
         () => {
-          // Nincs kapcsolat: a következő művelet úgyis jelzi.
         },
       );
     }
@@ -72,7 +67,6 @@ export function AuthGate() {
         if (fresh.user) setSession(fresh);
       },
       () => {
-        // Csak a jelvény száma marad régi.
       },
     );
   }
@@ -80,7 +74,6 @@ export function AuthGate() {
   function handleSignedIn(newUser: NonNullable<Session["user"]>) {
     setSession({ user: newUser, googleClientId, pendingRequests: 0 });
     setExpired(false);
-    // A függő kérelmek számát a belépés válasza nem tartalmazza.
     if (newUser.isAdmin) refreshSession();
   }
 
@@ -100,7 +93,6 @@ export function AuthGate() {
     setExpired(false);
   }
 
-  // A key miatt más felhasználónál vagy háztartásnál tiszta lappal indul.
   const key = `${user.id}-${user.householdId}`;
 
   return (

@@ -1,4 +1,3 @@
-# Eldobható adatbázis a tesztekhez: a memóriában él, a fejlesztői adatokhoz nem ér hozzá.
 name: mychef-test
 
 services:

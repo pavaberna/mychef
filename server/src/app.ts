@@ -13,6 +13,7 @@ import { addCustomUnit, deleteCustomUnit, getCustomUnits } from "./customUnits";
 import { adminRoutes } from "./admin";
 import { authRoutes, rejectForeignRequests, requireUser } from "./auth";
 import { getDatabaseTime, type Db } from "./db";
+import { countChanges, getVersion } from "./changes";
 import { HttpError } from "./errors";
 import type { VerifyCredential } from "./google";
 import { householdRoutes } from "./households";
@@ -33,7 +34,9 @@ import {
 import { securityHeaders } from "./security";
 import {
   addCustomItem,
-  cleanUpAdjustments,
+  cleanUpShoppingList,
+  clearBought,
+  setBought,
   deleteCustomItem,
   getShoppingList,
   removeShoppingItem,
@@ -58,18 +61,16 @@ import {
   parsePlanDate,
   parseRecipe,
   parseUnitName,
+  parseBought,
+  parseGroup,
 } from "./validation";
 
-// Az útvonalakban nincs try/catch: az Express 5 a hibát továbbadja a fájl
-// végén lévő közös hibakezelőnek.
 export function createApp(options: {
   googleClientId: string;
   verifyCredential: VerifyCredential;
 }) {
   const app = express();
   app.disable("x-powered-by");
-  // A fordított proxy (Nginx) adja tovább a látogató címét. Csak belső hálózati
-  // címről fogadjuk el, kívülről nem hamisítható.
   app.set("trust proxy", "loopback, linklocal, uniquelocal");
   app.use(securityHeaders);
   app.use(rejectForeignRequests);
@@ -86,8 +87,6 @@ export function createApp(options: {
 
   app.use("/api/auth", authRoutes(options));
 
-  // Innentől minden API-kérés és kép belépéshez kötött, és a belépett
-  // felhasználó háztartásának nevében fut.
   app.use(["/api", "/uploads"], requireUser);
 
   app.use("/api/admin", adminRoutes());
@@ -108,8 +107,11 @@ export function createApp(options: {
     },
   );
 
-  // Minden kérés előtt átvezeti a lejárt terveket, így nem kell külön időzítő,
-  // és éjfél után az első megnyitáskor már a friss állapot látszik.
+  app.get("/api/version", async (_req, res) => {
+    res.json(await getVersion(dbOf(res)));
+  });
+  app.use("/api", countChanges);
+
   app.use("/api", async (_req, res, next) => {
     await archivePastMeals(dbOf(res));
     next();
@@ -119,7 +121,6 @@ export function createApp(options: {
     res.json(await getAllRecipes(dbOf(res)));
   });
 
-  // A mentés képet alakít át és a megadott linket is letölti, ezért korlátozott.
   const limitSaving = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 150,
@@ -131,7 +132,6 @@ export function createApp(options: {
     },
   });
 
-  // Ha a mentés később meghiúsul, a hibakezelő törli az új képet.
   async function saveUpload(req: Request, res: Response) {
     if (!req.file) return null;
     const image = await saveImage(req.file.buffer);
@@ -156,7 +156,7 @@ export function createApp(options: {
     res.locals.unusedImage = null;
     if (image || input.removeImage) deleteImage(oldImagePath);
 
-    await cleanUpAdjustments(dbOf(res));
+    await cleanUpShoppingList(dbOf(res));
     res.status(204).send();
   });
 
@@ -166,7 +166,7 @@ export function createApp(options: {
       parseId(req.params.id),
     );
     deleteImage(image_path);
-    await cleanUpAdjustments(dbOf(res));
+    await cleanUpShoppingList(dbOf(res));
     res.status(204).send();
   });
 
@@ -218,7 +218,7 @@ export function createApp(options: {
 
   app.delete("/api/meal-plan/:recipeId", async (req, res) => {
     await removeFromMealPlan(dbOf(res), parseId(req.params.recipeId));
-    await cleanUpAdjustments(dbOf(res));
+    await cleanUpShoppingList(dbOf(res));
     res.status(204).send();
   });
 
@@ -236,7 +236,8 @@ export function createApp(options: {
   });
 
   app.delete("/api/shopping-list/items/:ingredientId", async (req, res) => {
-    await removeShoppingItem(dbOf(res), parseId(req.params.ingredientId));
+    const id = parseId(req.params.ingredientId);
+    await removeShoppingItem(dbOf(res), id, parseGroup(req.query.group));
     res.status(204).send();
   });
 
@@ -245,6 +246,14 @@ export function createApp(options: {
     res.status(204).send();
   });
 
+  app.put("/api/shopping-list/bought", async (req, res) => {
+    await setBought(dbOf(res), parseBought(req.body));
+    res.status(204).send();
+  });
+  app.delete("/api/shopping-list/bought", async (_req, res) => {
+    await clearBought(dbOf(res));
+    res.status(204).send();
+  });
   app.post("/api/shopping-list/custom", async (req, res) => {
     const { name, quantity, unit } = parseCustomItem(req.body);
     res.status(201).json(await addCustomItem(dbOf(res), name, quantity, unit));
@@ -288,7 +297,6 @@ export function createApp(options: {
   }
 
   app.use((error: unknown, req: Request, res: Response, next: NextFunction) => {
-    // Ha a mentés nem sikerült, a már feltöltött kép ne maradjon ott.
     deleteImage(res.locals.unusedImage);
 
     if (res.headersSent) {
@@ -307,14 +315,12 @@ export function createApp(options: {
   return app;
 }
 
-// Az adott kérés háztartásának adatbázisa.
 function dbOf(res: Response) {
   const db = res.locals.db as Db | undefined;
   if (!db) throw new Error("A kéréshez nincs háztartás beállítva");
   return db;
 }
 
-// Eldönti, mit lát a felhasználó. A váratlan hibák részletei csak a logba kerülnek.
 function toHttpError(error: unknown) {
   if (error instanceof HttpError) return error;
   if (error instanceof ZodError) {
@@ -328,9 +334,7 @@ function toHttpError(error: unknown) {
   }
 
   const { code, status } = (error ?? {}) as { code?: string; status?: number };
-  // Postgres: olyan sorra hivatkozunk, amit közben töröltek.
   if (code === "23503") return new HttpError(404, "Ez a tétel már nem létezik");
-  // Az Express saját hibái, pl. hibás JSON vagy túl nagy kérés.
   if (status && status >= 400 && status < 500) {
     return new HttpError(status, "Hibás kérés");
   }

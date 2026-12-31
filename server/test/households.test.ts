@@ -3,8 +3,6 @@ import { after, before, beforeEach, test } from "node:test";
 import { Client } from "pg";
 import { PNG, recipeForm, startTestApp, type TestApp } from "./helpers";
 
-// A legfontosabb szabály: egyik háztartás sem láthatja és nem módosíthatja a
-// másik adatait, akkor sem, ha kitalálja az azonosítókat.
 const ANNA = 1;
 const BELA = 2;
 const TABLES = [
@@ -18,9 +16,9 @@ const TABLES = [
   "shopping_custom",
   "shopping_order",
   "shopping_adjustment",
+  "shopping_bought",
 ];
 
-// Nem háztartáshoz tartoznak, csak a belépést kezelő kód látja őket.
 const AUTH_TABLES = [
   "users",
   "user_identities",
@@ -37,7 +35,6 @@ before(async () => {
 after(() => app.stop());
 beforeEach(() => app.resetHouseholds());
 
-// Olyan háztartás, amelynek minden táblában van sora.
 async function fill(household: number, name: string) {
   const send = async (method: string, route: string, body?: unknown) => {
     const response = await app.requestAs(household, method, route, body);
@@ -70,7 +67,10 @@ async function fill(household: number, name: string) {
     quantity: 1,
     unit: "kg",
   });
-  await send("DELETE", `/api/shopping-list/items/${salt.id}`);
+  await send(
+    "DELETE",
+    `/api/shopping-list/items/${salt.id}?group=${encodeURIComponent(salt.group)}`,
+  );
   await send("PUT", "/api/shopping-list/order", {
     items: [custom, flour].map(({ type, id }) => ({ type, id })),
   });
@@ -170,8 +170,38 @@ test("idegen azonosítóval semmi nem érhető el és nem változtatható meg", 
       { quantity: 0, unit: "g" },
       404,
     ],
-    ["DELETE", `/api/shopping-list/items/${anna.flourId}`, undefined, 404],
-    ["DELETE", `/api/shopping-list/items/${anna.saltId}`, undefined, 404],
+    [
+      "DELETE",
+      `/api/shopping-list/items/${anna.flourId}?group=db`,
+      undefined,
+      404,
+    ],
+    ["DELETE", "/api/shopping-list/bought", undefined, 204],
+    ...[true, false].map((bought): [string, string, unknown, number] => [
+      "PUT",
+      "/api/shopping-list/bought",
+      {
+        type: "ingredient",
+        id: anna.flourId,
+        group: "tömeg",
+        quantity: 1,
+        unit: "g",
+        bought,
+      },
+      bought ? 404 : 204,
+    ]),
+    [
+      "PUT",
+      "/api/shopping-list/bought",
+      { type: "custom", id: anna.customId, group: "", bought: true },
+      404,
+    ],
+    [
+      "DELETE",
+      `/api/shopping-list/items/${anna.saltId}?group=`,
+      undefined,
+      404,
+    ],
     ["PUT", `/api/shopping-list/custom/${anna.customId}`, { quantity: 9 }, 404],
     ["DELETE", `/api/shopping-list/custom/${anna.customId}`, undefined, 204],
     ["DELETE", "/api/shopping-list/removed", undefined, 204],
@@ -186,7 +216,6 @@ test("idegen azonosítóval semmi nem érhető el és nem változtatható meg", 
       },
       204,
     ],
-    // Csak a sajátját törli: Béla "üveg" egysége eltűnik, Annáé marad.
     ["DELETE", `/api/units/${encodeURIComponent("üveg")}`, undefined, 204],
   ];
   for (const [method, route, body, status] of attempts) {
@@ -223,7 +252,6 @@ test("a védelem az adatbázisban is él, hibás kód esetén is", async () => {
   const raw = new Client({ ...app.db.adminConfig, ...app.db.appRole });
   await raw.connect();
   try {
-    // Beállított háztartás nélkül semmi sem látszik és nem is menthető.
     for (const table of [...TABLES, ...AUTH_TABLES, "households"]) {
       const { rows } = await raw.query(`SELECT * FROM ${table}`);
       assert.equal(rows.length, 0, table);
@@ -265,7 +293,6 @@ test("egy háztartás törlése csak a saját adatait viszi", async () => {
   await fill(ANNA, "Anna receptje");
   await fill(BELA, "Béla receptje");
   const before = await snapshot(ANNA);
-  // Amíg van felhasználója, nem törölhető.
   await assert.rejects(
     app.pool.query("DELETE FROM households WHERE id = 2"),
     /foreign key/,
@@ -289,7 +316,6 @@ test("a tranzakció hibánál mindent visszavon", async () => {
   );
   const { rows } = await db.query("SELECT * FROM custom_units");
   assert.equal(rows.length, 0);
-  // A belépést kezelő kapcsolat a háztartások adatait nem látja.
   await fill(ANNA, "Anna receptje");
   const recipes = await app.db.authDb.query("SELECT * FROM recipes");
   assert.equal(recipes.rows.length, 0);

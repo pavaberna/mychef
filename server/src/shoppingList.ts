@@ -1,7 +1,7 @@
 import type { Db } from "./db";
 import { HttpError } from "./errors";
 import { sumIngredients, toBaseUnit, toDisplayUnit } from "./units";
-import type { OrderItem } from "./validation";
+import type { BoughtInput, OrderItem } from "./validation";
 
 const BASE_UNITS: Record<string, string> = { tömeg: "g", térfogat: "ml" };
 
@@ -11,33 +11,37 @@ const PLANNED_LINES = `SELECT ri.ingredient_id, i.name, ri.quantity, ri.unit, so
   JOIN ingredients i ON i.id = ri.ingredient_id
   LEFT JOIN shopping_order so ON so.ingredient_id = ri.ingredient_id`;
 
+const GONE = "Ez a tétel már nincs a listán";
+
 const NOT_PLANNED = `ingredient_id NOT IN (
   SELECT ri.ingredient_id
   FROM meal_plan mp
   JOIN recipe_ingredients ri ON ri.recipe_id = mp.recipe_id
 )`;
 
+function isEnough(bought: number | null, needed: number | null) {
+  if (needed === null) return true;
+  return bought !== null && bought >= needed - 0.005;
+}
+
 export async function getShoppingList(db: Db) {
   const lines = await db.query(
-    `${PLANNED_LINES}
-     WHERE ri.ingredient_id NOT IN (SELECT ingredient_id FROM shopping_removed)
-     ORDER BY i.name`,
+    `${PLANNED_LINES} ORDER BY i.name, ri.unit, ri.recipe_id`,
   );
   const custom = await db.query(
-    "SELECT id, name, quantity, unit, position FROM shopping_custom ORDER BY id",
+    "SELECT id, name, quantity, unit, position, bought FROM shopping_custom ORDER BY id",
   );
   const adjustmentRows = await db.query(
     `SELECT sa.ingredient_id, sa.unit_group, sa.amount, i.name, so.position
      FROM shopping_adjustment sa
      JOIN ingredients i ON i.id = sa.ingredient_id
-     LEFT JOIN shopping_order so ON so.ingredient_id = sa.ingredient_id
-     WHERE sa.ingredient_id NOT IN (SELECT ingredient_id FROM shopping_removed)`,
+     LEFT JOIN shopping_order so ON so.ingredient_id = sa.ingredient_id`,
   );
-  const removed = await db.query(
-    `SELECT count(DISTINCT sr.ingredient_id)::int AS count
-     FROM shopping_removed sr
-     JOIN recipe_ingredients ri ON ri.ingredient_id = sr.ingredient_id
-     JOIN meal_plan mp ON mp.recipe_id = ri.recipe_id`,
+  const removedRows = await db.query(
+    "SELECT ingredient_id, unit_group FROM shopping_removed",
+  );
+  const boughtRows = await db.query(
+    "SELECT ingredient_id, unit_group, amount FROM shopping_bought",
   );
 
   const allLines = [...lines.rows];
@@ -62,40 +66,129 @@ export async function getShoppingList(db: Db) {
     ]),
   );
 
-  const ingredientItems = sumIngredients(allLines, adjustments).map((item) => ({
-    type: "ingredient",
-    id: item.ingredient_id,
-    name: item.name,
-    quantity: item.quantity,
-    unit: item.unit,
-    position: positions.get(item.ingredient_id) ?? null,
-  }));
+  const removed = new Set<string>(
+    removedRows.rows.map((row) => `${row.ingredient_id}-${row.unit_group}`),
+  );
+  const boughtAmounts = new Map<string, number | null>(
+    boughtRows.rows.map((row) => [
+      `${row.ingredient_id}-${row.unit_group}`,
+      row.amount,
+    ]),
+  );
+
+  const summed = sumIngredients(allLines, adjustments);
+  const visible = summed.filter(
+    (item) => !removed.has(`${item.ingredient_id}-${item.group}`),
+  );
+  const ingredientItems = visible.map((item) => {
+    const boughtAmount = boughtAmounts.get(
+      `${item.ingredient_id}-${item.group}`,
+    );
+    const bought =
+      boughtAmount !== undefined && isEnough(boughtAmount, item.amount);
+    return {
+      type: "ingredient",
+      id: item.ingredient_id,
+      group: item.group,
+      name: item.name,
+      amount: item.amount,
+      quantity: item.quantity,
+      unit: item.unit,
+      position: positions.get(item.ingredient_id) ?? null,
+      bought,
+      have:
+        !bought && boughtAmount
+          ? toDisplayUnit(item.group, boughtAmount)
+          : null,
+    };
+  });
 
   const customItems = custom.rows.map((item) => ({
     type: "custom",
     id: item.id,
+    group: "",
+    amount: null,
     name: item.name,
     quantity: item.quantity,
     unit: item.unit,
     position: item.position,
+    bought: item.bought,
+    have: null,
   }));
 
   const items = [...ingredientItems, ...customItems].sort(
     (a, b) => (a.position ?? Infinity) - (b.position ?? Infinity),
   );
 
-  return { items, removedCount: removed.rows[0].count };
+  return { items, removedCount: summed.length - visible.length };
 }
 
-export async function removeShoppingItem(db: Db, ingredientId: number) {
+export async function removeShoppingItem(
+  db: Db,
+  ingredientId: number,
+  group: string,
+) {
   await db.transaction(async (client) => {
+    for (const table of ["shopping_adjustment", "shopping_bought"]) {
+      await client.query(
+        `DELETE FROM ${table} WHERE ingredient_id = $1 AND unit_group = $2`,
+        [ingredientId, group],
+      );
+    }
     await client.query(
-      "DELETE FROM shopping_adjustment WHERE ingredient_id = $1",
-      [ingredientId],
+      `INSERT INTO shopping_removed (ingredient_id, unit_group)
+       VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+      [ingredientId, group],
     );
+  });
+}
+
+export async function setBought(db: Db, input: BoughtInput) {
+  if (input.type === "custom") {
+    const result = await db.query(
+      "UPDATE shopping_custom SET bought = $1 WHERE id = $2",
+      [input.bought, input.id],
+    );
+    if (result.rowCount === 0) throw new HttpError(404, GONE);
+    return;
+  }
+
+  if (!input.bought) {
+    await db.query(
+      "DELETE FROM shopping_bought WHERE ingredient_id = $1 AND unit_group = $2",
+      [input.id, input.group],
+    );
+    return;
+  }
+
+  const { items } = await getShoppingList(db);
+  const item = items.find(
+    (item) =>
+      item.type === "ingredient" &&
+      item.id === input.id &&
+      item.group === input.group,
+  );
+  if (!item) throw new HttpError(404, GONE);
+  const sameAsSeen =
+    item.quantity === input.quantity && item.unit === input.unit;
+  const amount =
+    sameAsSeen || input.quantity === null
+      ? item.amount
+      : toBaseUnit(input.quantity, input.unit).amount;
+  await db.query(
+    `INSERT INTO shopping_bought (ingredient_id, unit_group, amount)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (household_id, ingredient_id, unit_group)
+     DO UPDATE SET amount = EXCLUDED.amount`,
+    [input.id, input.group, amount],
+  );
+}
+
+export async function clearBought(db: Db) {
+  await db.transaction(async (client) => {
+    await client.query("DELETE FROM shopping_bought");
     await client.query(
-      "INSERT INTO shopping_removed (ingredient_id) VALUES ($1) ON CONFLICT DO NOTHING",
-      [ingredientId],
+      "UPDATE shopping_custom SET bought = false WHERE bought",
     );
   });
 }
@@ -164,11 +257,15 @@ export async function updateCustomItem(
   unit: string | null,
 ) {
   const result = await db.query(
-    "UPDATE shopping_custom SET quantity = $1, unit = $2 WHERE id = $3",
+    `UPDATE shopping_custom
+     SET bought = bought AND quantity IS NOT DISTINCT FROM $1::numeric
+           AND unit IS NOT DISTINCT FROM $2::text,
+         quantity = $1::numeric, unit = $2::text
+     WHERE id = $3`,
     [quantity, unit, id],
   );
   if (result.rowCount === 0) {
-    throw new HttpError(404, "Ez a tétel már nincs a listán");
+    throw new HttpError(404, GONE);
   }
 }
 
@@ -178,10 +275,8 @@ export async function setIngredientQuantity(
   quantity: number,
   unit: string | null,
 ) {
-  // A 0 mennyiségű tétel eltűnne a listáról, és nem lehetne visszahozni.
-  // Levételként kezeljük, így a "visszaállítás" ezt is visszahozza.
   if (quantity === 0) {
-    await removeShoppingItem(db, ingredientId);
+    await removeShoppingItem(db, ingredientId, toBaseUnit(0, unit).group);
     return;
   }
 
@@ -197,8 +292,6 @@ export async function setIngredientQuantity(
     if (base.group === wanted.group) calculated += base.amount;
   }
 
-  // Ha egy recept sem kéri, az egész a felhasználó saját tétele. Különben a saját
-  // rész legfeljebb annyi, amennyi a receptek fölött marad.
   await db.query(
     `INSERT INTO shopping_adjustment (ingredient_id, unit_group, amount, own_amount)
      VALUES ($1, $2, $3::numeric, CASE WHEN $4::boolean THEN $3::numeric ELSE 0 END)
@@ -211,9 +304,7 @@ export async function setIngredientQuantity(
   );
 }
 
-// Ha egy hozzávalót már egy betervezett recept sem kér, a kézzel átírt
-// mennyiségből csak a felhasználó saját tétele marad a listán.
-export async function cleanUpAdjustments(db: Db) {
+export async function cleanUpShoppingList(db: Db) {
   await db.query(
     `WITH unplanned AS (
        UPDATE shopping_adjustment
@@ -222,6 +313,25 @@ export async function cleanUpAdjustments(db: Db) {
      )
      DELETE FROM shopping_adjustment WHERE own_amount <= 0 AND ${NOT_PLANNED}`,
   );
+  await cleanUpBought(db);
+}
+
+async function cleanUpBought(db: Db) {
+  const { items } = await getShoppingList(db);
+  const needed = items.filter((item) => item.type === "ingredient");
+  await db.query(
+    `DELETE FROM shopping_bought
+     WHERE NOT (ingredient_id::text || '-' || unit_group = ANY($1::text[]))`,
+    [needed.map((item) => `${item.id}-${item.group}`)],
+  );
+  for (const item of needed) {
+    if (!item.bought || item.quantity === null) continue;
+    await db.query(
+      `UPDATE shopping_bought SET amount = least(amount, $3::numeric)
+       WHERE ingredient_id = $1 AND unit_group = $2`,
+      [item.id, item.group, item.amount],
+    );
+  }
 }
 
 export async function deleteCustomItem(db: Db, id: number) {
@@ -233,7 +343,6 @@ export async function saveShoppingOrder(db: Db, items: OrderItem[]) {
     await client.query("DELETE FROM shopping_order");
     for (const [index, item] of items.entries()) {
       if (item.type === "ingredient") {
-        // A SELECT miatt a közben törölt hozzávalót egyszerűen kihagyja.
         await client.query(
           `INSERT INTO shopping_order (ingredient_id, position)
            SELECT id, $2 FROM ingredients WHERE id = $1

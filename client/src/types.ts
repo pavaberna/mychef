@@ -29,7 +29,6 @@ export type Recipe = {
   preview_title: string | null;
   preview_image: string | null;
   created_at: string;
-  // A főzések napjai, a legutóbbi elöl.
   cooked_dates: string[];
   ingredients: RecipeIngredient[];
 };
@@ -59,9 +58,12 @@ export type MealPlanEntry = {
 export type ShoppingItem = {
   type: "ingredient" | "custom";
   id: number;
+  group: string;
   name: string;
   quantity: number | null;
   unit: string | null;
+  bought: boolean;
+  have: { quantity: number; unit: string | null } | null;
 };
 
 export type ShoppingListData = {
@@ -70,7 +72,7 @@ export type ShoppingListData = {
 };
 
 export function itemKey(item: ShoppingItem) {
-  return `${item.type}-${item.id}-${item.unit}`;
+  return `${item.type}-${item.id}-${item.group}`;
 }
 
 export type User = {
@@ -79,14 +81,12 @@ export type User = {
   email: string;
   name: string | null;
   isAdmin: boolean;
-  // Első belépés: a varázslót kell látnia.
   needsSetup: boolean;
 };
 
 export type Session = {
   user: User | null;
   googleClientId: string;
-  // Elbírálásra váró kérelmek száma, csak az admin kapja meg.
   pendingRequests: number;
 };
 
@@ -102,9 +102,7 @@ export type Household = {
   name: string;
   recipeCount: number;
   imagesUsed: number;
-  // Ennyi embert vehet fel a kezelője maga mellé.
   inviteLimit: number;
-  // Elnevezte-e már a kezelője az első belépéskor.
   setupDone: boolean;
   users: AdminUser[];
 };
@@ -138,7 +136,6 @@ export type MyHousehold = {
   name: string;
   inviteLimit: number;
   members: Member[];
-  // A képek által foglalt és az összes hely, bájtban.
   imagesUsed: number;
   imageQuota: number;
 };

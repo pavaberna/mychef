@@ -18,7 +18,6 @@ export function SearchField({ value, onChange }: Props) {
     <form
       role="search"
       onSubmit={(e) => {
-        // A lista gépelés közben szűr. Enterre csak a mobil billentyűzet tűnik el.
         e.preventDefault();
         if (matchMedia("(pointer: coarse)").matches) inputRef.current?.blur();
       }}

@@ -7,9 +7,7 @@ import { HttpError } from "./errors";
 
 export const uploadsDir = path.resolve(process.env.UPLOADS_DIR ?? "uploads");
 
-// Egy telefonos fotó 2-6 MB, a legnagyobb felbontással 10-15 MB is lehet.
 const MAX_UPLOAD_MB = 25;
-// Ennél nagyobb képre a felületen sehol nincs szükség.
 const MAX_SIZE = 1600;
 const MAX_PIXELS = 120_000_000;
 
@@ -22,8 +20,6 @@ const IMAGE_TYPES = [
 ];
 const WRONG_TYPE = "Csak JPG, PNG, WEBP, AVIF vagy GIF kép tölthető fel";
 
-// Csak ezeket a formátumokat bontjuk ki, a ritka és kockázatos olvasókat
-// (SVG, PDF stb.) letiltjuk. A fájl valódi tartalma számít, nem a neve.
 sharp.block({ operation: ["VipsForeignLoad"] });
 sharp.unblock({
   operation: [
@@ -36,7 +32,6 @@ sharp.unblock({
 });
 sharp.cache(false);
 
-// A fájl a memóriába kerül, a lemezre csak a már átalakított kép.
 export const uploadImage = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: MAX_UPLOAD_MB * 1024 * 1024, files: 1 },
@@ -50,7 +45,6 @@ export const TOO_LARGE = `A kép legfeljebb ${MAX_UPLOAD_MB} MB lehet`;
 
 export type SavedImage = { path: string; bytes: number };
 
-// Egyszerre egy képet alakít át, hogy sok feltöltés se terhelje túl a szervert.
 let queue: Promise<unknown> = Promise.resolve();
 function inTurn<T>(work: () => Promise<T>) {
   const result = queue.then(work);
@@ -58,8 +52,6 @@ function inTurn<T>(work: () => Promise<T>) {
   return result;
 }
 
-// Kicsinyítve, WEBP formátumban menti. Közben a fotó rejtett adatai, például
-// a készítés helye, is eltűnnek.
 export async function saveImage(input: Buffer): Promise<SavedImage> {
   let output: Buffer;
   try {

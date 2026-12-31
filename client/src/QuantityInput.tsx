@@ -5,8 +5,6 @@ type Props = Omit<ComponentProps<"input">, "value" | "onChange"> & {
   onChange: (value: string) => void;
 };
 
-// Szövegmező számbillentyűzettel. A type="number" mező böngészőtől függően
-// nem fogadja el a tizedesvesszőt.
 export function QuantityInput({ onChange, ...props }: Props) {
   return (
     <input

@@ -125,7 +125,6 @@ export function MealPlanner({
   );
 
   function changeStart(date: string) {
-    // A mai napot nem rögzítjük, így éjfél után magától továbblép.
     onStartChange(date === today ? null : date);
   }
 
@@ -171,7 +170,6 @@ export function MealPlanner({
     } catch (err) {
       onError(err);
     } finally {
-      // Hiba esetén a recept visszaugrik a mentett helyére.
       setPending(null);
     }
   }
@@ -273,7 +271,6 @@ export function MealPlanner({
             const isToday = date === today;
             const isPast = date < today;
             const dayRecipes = recipesOn(date);
-            // Az elmúlt napokon a napló látszik, ez már nem húzható át máshova.
             const cookedRecipes = isPast
               ? recipes.filter(
                   (recipe) =>

@@ -4,7 +4,6 @@ import { createPortal } from "react-dom";
 const FOCUSABLE =
   "a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)";
 
-// A nyitott ablakok sorrendben. Az Esc és a Tab mindig csak a legfelsőre hat.
 const openModals: symbol[] = [];
 
 type Props = {
@@ -43,7 +42,6 @@ export function Modal({
     function handleKey(e: KeyboardEvent) {
       if (openModals.at(-1) !== id || !panel) return;
       if (e.key === "Escape" && !e.defaultPrevented) {
-        // Ugyanaz az Esc ne zárja be az alatta lévő ablakot is.
         e.preventDefault();
         onCloseRef.current();
       }

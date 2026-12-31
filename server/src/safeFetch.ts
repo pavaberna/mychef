@@ -7,32 +7,24 @@ import ipaddr from "ipaddr.js";
 
 const TIMEOUT_MS = 8000;
 const MAX_REDIRECTS = 5;
-// Az előnézethez az oldal eleje kell, ennél többet nem olvasunk be.
 const MAX_BYTES = 1024 * 1024;
 
-// Csak a nyilvános internet címei. Minden más (otthoni hálózat, router, a
-// szerver maga, a Docker konténerei) tiltott.
 export function isPublicAddress(address: string) {
   try {
     const ip = ipaddr.process(address);
     if (ip.range() !== "unicast") return false;
-    // IPv6-ból csak a kiosztott nyilvános tartomány (2000::/3).
     return ip.kind() === "ipv4" || (ip.toByteArray()[0] & 0xe0) === 0x20;
   } catch {
     return false;
   }
 }
 
-// Külön objektum, hogy a tesztek helyi szervert is használhassanak.
 export const network = {
   lookup: (host: string) => dns.lookup(host, { all: true }),
   isPublicAddress,
-  // Alapértelmezett port (80 vagy 443) esetén a port üres.
   isAllowedPort: (port: string) => port === "",
 };
 
-// Letölt egy HTML-oldalt egy felhasználó által megadott címről. Bármi gond van
-// (tiltott cím, hiba, nem HTML), null. Az átirányításokat egyenként ellenőrzi.
 export async function fetchPage(address: string) {
   const signal = AbortSignal.timeout(TIMEOUT_MS);
   try {
@@ -76,8 +68,6 @@ async function open(url: URL, signal: AbortSignal) {
   ) {
     throw new Error("Tiltott cím");
   }
-  // Pontosan arra a címre csatlakozunk, amelyiket ellenőriztük. Ha a kapcsolat
-  // újra lekérdezné a nevet, közben átírhatnák egy belső címre.
   const target = addresses.find(({ family }) => family === 4) ?? addresses[0];
 
   return new Promise<http.IncomingMessage>((resolve, reject) => {
@@ -116,8 +106,6 @@ function withSignal<T>(promise: Promise<T>, signal: AbortSignal) {
   ]);
 }
 
-// A korlát a kicsomagolt méretre vonatkozik, így egy apró, de hatalmasra
-// kicsomagolódó válasz sem tudja megtölteni a memóriát.
 async function readBody(response: http.IncomingMessage) {
   const encoding = response.headers["content-encoding"];
   const decoder =
@@ -135,13 +123,11 @@ async function readBody(response: http.IncomingMessage) {
   for await (const chunk of stream) {
     chunks.push(chunk);
     size += chunk.length;
-    // A ciklus elhagyása a kapcsolatot is lezárja.
     if (size >= MAX_BYTES) break;
   }
   return Buffer.concat(chunks).subarray(0, MAX_BYTES);
 }
 
-// Régebbi magyar oldalak nem mindig UTF-8 kódolásúak.
 function decode(body: Buffer, contentType: string) {
   const charset =
     contentType.match(/charset=["']?([\w-]+)/i)?.[1] ??

@@ -10,7 +10,6 @@ type Props = {
   onRemove: (date: string) => Promise<void>;
 };
 
-// A kártya hátoldalán: mikor készült az étel, a legutóbbi elöl.
 export function CookedDates({ dates, onAdd, onRemove }: Props) {
   const today = useToday();
   const [showAll, setShowAll] = useState(false);
@@ -30,13 +29,11 @@ export function CookedDates({ dates, onAdd, onRemove }: Props) {
     e.preventDefault();
     run(async () => {
       await onAdd(newDate);
-      // Ha mentés közben már másik napot választott, azt meghagyjuk.
       setChosen((date) => (date === newDate ? null : date));
     });
   }
 
   return (
-    // Az itteni kattintás ne fordítsa vissza a kártyát.
     <div onClick={(e) => e.stopPropagation()} className="cursor-auto">
       <h4 className="mt-3 text-sm font-medium text-stone-500">Elkészítve</h4>
 

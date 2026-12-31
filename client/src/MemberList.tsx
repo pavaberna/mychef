@@ -9,11 +9,9 @@ type Props = {
   canManage: boolean;
   isAdmin: boolean;
   busy: boolean;
-  // Végrehajtja a műveletet, majd frissíti a háztartást. Igaz, ha sikerült.
   run: (action: () => Promise<unknown>) => Promise<boolean>;
 };
 
-// A háztartás tagjai. A kezelője a tagkeretig vehet fel és távolíthat el embert.
 export function MemberList({
   household,
   canManage,
@@ -24,7 +22,6 @@ export function MemberList({
   const [email, setEmail] = useState("");
   const [toRemove, setToRemove] = useState<Member | null>(null);
   const { members, inviteLimit } = household;
-  // A kezelő maga nem számít bele a keretbe.
   const room = inviteLimit - (members.length - 1);
   const hasRoom = room > 0;
 

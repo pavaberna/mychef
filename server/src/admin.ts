@@ -46,8 +46,6 @@ async function getOverview() {
       `SELECT id, name, invite_limit AS "inviteLimit", setup_done AS "setupDone"
        FROM households ORDER BY id`,
     ),
-    // A belépés használat közben hosszabbodik, ezért a lejáratából látszik,
-    // mikor járt itt utoljára (napra pontosan).
     authDb.query(
       `SELECT u.id, u.household_id AS "householdId", u.email, u.name,
          u.is_admin AS "isAdmin", u.is_owner AS "isOwner", u.active,
@@ -88,8 +86,6 @@ async function countRecipes(householdId: number) {
   return result.rows[0].count as number;
 }
 
-// Meglévő háztartást választottak, vagy most kell létrehozni. Az újat az első
-// tagja nevezi el, amikor először belép.
 async function resolveHousehold(client: PoolClient, choice: HouseholdChoice) {
   if ("id" in choice) return (await lockHousehold(client, choice.id)).id;
   const result = await client.query(
@@ -98,7 +94,6 @@ async function resolveHousehold(client: PoolClient, choice: HouseholdChoice) {
   return result.rows[0].id as number;
 }
 
-// Az admint a tagkeret nem korlátozza: ha kell, a keret vele együtt nő.
 async function raiseLimit(client: PoolClient, householdId: number) {
   const count = await countMembers(client, householdId);
   if (count > 21)
@@ -125,7 +120,6 @@ async function addUser(
   return id;
 }
 
-// Az admint az .env jelöli ki. Itt nem módosítható, hogy ne lehessen kizárni.
 async function findEditableUser(client: PoolClient, id: number) {
   const result = await client.query(
     `SELECT household_id AS "householdId", is_admin AS "isAdmin"
@@ -168,7 +162,6 @@ export function adminRoutes() {
         id,
         active,
       ]);
-      // Ha később újra engedélyezik, a régi belépései akkor se éledjenek fel.
       if (!active) {
         await client.query("DELETE FROM sessions WHERE user_id = $1", [id]);
       }
@@ -190,14 +183,12 @@ export function adminRoutes() {
       await ensureOwner(client, householdId);
       await ensureOwner(client, user.householdId);
       await raiseLimit(client, householdId);
-      // A nyitott appjában még a régi háztartás adatai vannak: lépjen be újra.
       await client.query("DELETE FROM sessions WHERE user_id = $1", [id]);
     });
     res.status(204).send();
   });
 
   router.post("/users/:id/sign-out", async (req, res) => {
-    // Saját magánál az az eszköz bent marad, amelyiken épp dolgozik.
     await signOutEverywhere(parseId(req.params.id), res.locals.token);
     res.status(204).send();
   });
@@ -240,7 +231,6 @@ export function adminRoutes() {
     res.status(204).send();
   });
 
-  // Minden adatával együtt töröl, ezért csak tagok nélküli háztartásnál lehet.
   router.delete("/households/:id", async (req, res) => {
     const id = parseId(req.params.id);
     const images = await authDb.transaction(async (client) => {
@@ -277,7 +267,6 @@ export function adminRoutes() {
       const request = result.rows[0];
       if (!request) throw noRequest();
       const userId = await addUser(client, request.email, household);
-      // Pontosan azt a Google-fiókot engedjük be, amelyik a kérelmet küldte.
       await client.query(
         "INSERT INTO user_identities (provider, subject, user_id) VALUES ($1, $2, $3)",
         [request.provider, request.subject, userId],
@@ -299,7 +288,6 @@ export function adminRoutes() {
     res.status(204).send();
   });
 
-  // Az elutasított törlése után az illető újra kérhet hozzáférést.
   router.delete("/requests/:id", async (req, res) => {
     await authDb.query("DELETE FROM access_requests WHERE id = $1", [
       parseId(req.params.id),

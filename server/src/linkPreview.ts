@@ -14,7 +14,6 @@ function decodeHtml(text: string) {
     .trim();
 }
 
-// A [^<>] miatt egy szándékosan elrontott, hatalmas oldal feldolgozása is gyors.
 function readMeta(html: string, property: string) {
   for (const tag of html.match(/<meta[^<>]+>/gi) ?? []) {
     const key = tag.match(/(?:property|name)=["']([^"']+)["']/i)?.[1];

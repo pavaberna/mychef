@@ -15,7 +15,6 @@ export type User = {
   name: string | null;
   picture: string | null;
   isAdmin: boolean;
-  // Ő a háztartás kezelője, de még nem nevezte el: a varázslót kell látnia.
   needsSetup: boolean;
 };
 
@@ -28,8 +27,6 @@ const USER_COLUMNS = `u.id, u.household_id AS "householdId", u.email, u.name,
 const hashToken = (token: string) =>
   createHash("sha256").update(token).digest("hex");
 
-// Az admint mindig az .env jelöli ki, és mindig be tud lépni, így nem lehet
-// véletlenül mindenkit kizárni. Ha másik cím kerül oda, a régi elveszti a jogot.
 export async function ensureAdmin(email: string) {
   const key = emailKey(email);
   await authDb.transaction(async (client) => {
@@ -43,7 +40,6 @@ export async function ensureAdmin(email: string) {
     );
     if (updated.rowCount) return;
 
-    // Új telepítésnél az első háztartásba kerül.
     const household = await client.query(
       "SELECT id FROM households ORDER BY id LIMIT 1",
     );
@@ -58,8 +54,6 @@ export async function ensureAdmin(email: string) {
 
 export class UnknownAccountError extends HttpError {}
 
-// Csak az léphet be, akit már felvettek. Első belépéskor az e-mail-cím alapján
-// találjuk meg, utána a Google állandó azonosítója alapján.
 export async function signIn(profile: GoogleProfile, userAgent: string | null) {
   return authDb.transaction(async (client) => {
     const find = () =>
@@ -78,7 +72,6 @@ export async function signIn(profile: GoogleProfile, userAgent: string | null) {
           `Belépni Gmail-címmel lehet, ez a cím nem az: ${profile.email}`,
         );
       }
-      // Ha a felhasználóhoz már másik Google-fiók tartozik, nem köti össze.
       await client.query(
         `INSERT INTO user_identities (provider, subject, user_id)
          SELECT $1, $2, id FROM users WHERE email_key = $3 AND active
@@ -121,8 +114,6 @@ export async function signIn(profile: GoogleProfile, userAgent: string | null) {
   });
 }
 
-// A belépett felhasználó, ha a belépés érvényes. Minden kérésnél lefut, ezért a
-// letiltás és a kiléptetés azonnal érvényesül.
 export async function findSession(token: string) {
   const result = await authDb.query(
     `SELECT ${USER_COLUMNS},
@@ -150,7 +141,6 @@ export async function signOut(token: string) {
   ]);
 }
 
-// Minden eszközön kilépteti, kivéve azt, amelyikről a kérés jött.
 export async function signOutEverywhere(userId: number, exceptToken: string) {
   await authDb.query(
     "DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2",

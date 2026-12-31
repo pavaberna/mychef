@@ -14,7 +14,6 @@ import {
   type User,
 } from "./types";
 
-// A szerver hibaválasza. A request csak elutasított belépésnél van kitöltve.
 export class ApiError extends Error {
   readonly request?: "allowed" | "pending" | "denied";
 
@@ -28,14 +27,11 @@ export function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Ismeretlen hiba";
 }
 
-// Az AuthGate állítja be: akkor fut le, ha a szerver szerint nem vagyunk belépve.
 let onSignedOut = () => {};
 export function setSignedOutHandler(handler: () => void) {
   onSignedOut = handler;
 }
 
-// Minden kérés ezen megy át. Hiba esetén a szerver üzenetét dobja tovább,
-// ha az nincs, akkor a megadott általános üzenetet.
 async function request<T = void>(
   url: string,
   failMessage: string,
@@ -201,9 +197,28 @@ export function fetchShoppingList() {
   );
 }
 
-export function removeShoppingItem(ingredientId: number) {
+export function fetchVersion() {
+  return request<string>("/api/version", "A frissítés nem sikerült.");
+}
+
+export function setBought(item: ShoppingItem, bought: boolean) {
+  const { type, id, group, quantity, unit } = item;
   return request(
-    `/api/shopping-list/items/${ingredientId}`,
+    "/api/shopping-list/bought",
+    "A pipa mentése nem sikerült.",
+    json("PUT", { type, id, group, quantity, unit, bought }),
+  );
+}
+
+export function clearBought() {
+  return request("/api/shopping-list/bought", "A pipák törlése nem sikerült.", {
+    method: "DELETE",
+  });
+}
+
+export function removeShoppingItem(item: ShoppingItem) {
+  return request(
+    `/api/shopping-list/items/${item.id}?group=${encodeURIComponent(item.group)}`,
     "A tétel törlése nem sikerült.",
     { method: "DELETE" },
   );
@@ -285,7 +300,6 @@ export function useUnits() {
   const [custom, setCustom] = useState<string[]>([]);
 
   useEffect(() => {
-    // Ha nem sikerül, a beépített mértékegységek akkor is használhatók.
     fetchUnits().then(setCustom, console.error);
   }, []);
 
@@ -342,7 +356,6 @@ export function fetchAdminOverview() {
 
 const ADMIN_FAIL = "A módosítás nem sikerült.";
 
-// Az admin oldal műveletei.
 export const admin = {
   addUser: (email: string, household: HouseholdChoice) =>
     request<{ id: number }>(

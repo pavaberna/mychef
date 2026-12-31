@@ -23,10 +23,17 @@ import { Modal } from "./Modal";
 import { SearchField } from "./SearchField";
 import { ShoppingTrip } from "./ShoppingTrip";
 import { useToday } from "./dates";
+import { useChanges } from "./useChanges";
 import { normalize } from "./text";
 import type { MealPlanEntry, Recipe, ShoppingListData, User } from "./types";
 
-async function fetchAll() {
+type HouseholdData = {
+  recipes: Recipe[];
+  mealPlan: MealPlanEntry[];
+  shoppingList: ShoppingListData;
+};
+
+async function fetchAll(): Promise<HouseholdData> {
   const [recipes, mealPlan, shoppingList] = await Promise.all([
     fetchRecipes(),
     fetchMealPlan(),
@@ -56,7 +63,6 @@ function App({ user, pendingRequests, onRequestsChanged, onSignOut }: Props) {
   >("recipes");
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [search, setSearch] = useState("");
-  // null = a mai nap. Itt tároljuk, hogy a nézetek között váltva megmaradjon.
   const [planStart, setPlanStart] = useState<string | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
@@ -79,23 +85,43 @@ function App({ user, pendingRequests, onRequestsChanged, onSignOut }: Props) {
     setError(errorMessage(err));
   }
 
+  const lastLoad = useRef(0);
+  const shown = useRef({ recipes: 0, mealPlan: 0, shoppingList: 0 });
+
+  function show(load: number, data: Partial<HouseholdData>) {
+    const isNewer = (key: keyof HouseholdData) => {
+      if (load < shown.current[key]) return false;
+      shown.current[key] = load;
+      return true;
+    };
+    if (data.recipes && isNewer("recipes")) setRecipes(data.recipes);
+    if (data.mealPlan && isNewer("mealPlan")) setMealPlan(data.mealPlan);
+    if (data.shoppingList && isNewer("shoppingList")) {
+      setShoppingList(data.shoppingList);
+    }
+  }
+
+  async function loadRecipes() {
+    const load = ++lastLoad.current;
+    show(load, { recipes: await fetchRecipes() });
+  }
+
   async function loadMealPlan() {
-    setMealPlan(await fetchMealPlan());
+    const load = ++lastLoad.current;
+    show(load, { mealPlan: await fetchMealPlan() });
   }
 
   async function loadShoppingList() {
-    setShoppingList(await fetchShoppingList());
-  }
-
-  function showAll(data: Awaited<ReturnType<typeof fetchAll>>) {
-    setRecipes(data.recipes);
-    setMealPlan(data.mealPlan);
-    setShoppingList(data.shoppingList);
+    const load = ++lastLoad.current;
+    show(load, { shoppingList: await fetchShoppingList() });
   }
 
   async function loadAll() {
-    showAll(await fetchAll());
+    const load = ++lastLoad.current;
+    show(load, await fetchAll());
+    setStatus("ready");
   }
+  useChanges(loadAll);
 
   function openNewForm() {
     setEditingRecipe(null);
@@ -107,16 +133,14 @@ function App({ user, pendingRequests, onRequestsChanged, onSignOut }: Props) {
     setFormOpen(true);
   }
 
-  // Betölt mindent induláskor, "Újrapróbálás" után, és ha nyitva hagyott appnál
-  // új nap kezdődött, mert olyankor a lejárt tervek átkerülnek a naplóba.
   useEffect(() => {
+    const load = ++lastLoad.current;
     fetchAll().then(
       (data) => {
-        showAll(data);
+        show(load, data);
         setStatus("ready");
       },
       (err) => {
-        // Ami már betöltődött, azt egy későbbi hiba miatt nem tüntetjük el.
         setStatus((old) => (old === "ready" ? old : "failed"));
         setError(errorMessage(err));
       },
@@ -129,7 +153,6 @@ function App({ user, pendingRequests, onRequestsChanged, onSignOut }: Props) {
   );
 
   async function toggleRecipe(id: number) {
-    // Dupla kattintásnál a második kattintást kihagyjuk, amíg az első fut.
     if (togglingIds.current.has(id)) return;
     togglingIds.current.add(id);
     try {
@@ -149,7 +172,7 @@ function App({ user, pendingRequests, onRequestsChanged, onSignOut }: Props) {
   async function changeCooked(change: () => Promise<void>) {
     try {
       await change();
-      setRecipes(await fetchRecipes());
+      await loadRecipes();
     } catch (err) {
       showError(err);
     }
@@ -168,7 +191,6 @@ function App({ user, pendingRequests, onRequestsChanged, onSignOut }: Props) {
       showError(err);
     }
     setRecipeToDelete(null);
-    // Hiba után is frissítünk: lehet, hogy a receptet más már törölte.
     await loadAll().catch(showError);
   }
 
@@ -254,7 +276,11 @@ function App({ user, pendingRequests, onRequestsChanged, onSignOut }: Props) {
             </button>
           </div>
         ) : view === "shopping" ? (
-          <ShoppingTrip list={shoppingList} />
+          <ShoppingTrip
+            list={shoppingList}
+            onChanged={loadShoppingList}
+            onError={showError}
+          />
         ) : view === "menu" ? (
           <MealPlanner
             recipes={recipes}

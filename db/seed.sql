@@ -1,4 +1,3 @@
--- Az első háztartásba tölt, a szerver korlátozott jogú felhasználójaként.
 SET app.household_id = '1';
 SET ROLE mychef_app;
 

@@ -8,11 +8,8 @@ type Props = {
   className: string;
 };
 
-// Gépelés közben a dátum átmenetileg üres vagy félkész. Ilyenkor nem szólunk,
-// és nem is írjuk felül a mezőt, különben nem lehetne végig beírni.
 export function DateField({
   value,
-  // Felső határ nélkül a Chrome hatjegyű évet is elfogad.
   max = "9999-12-31",
   label,
   onChange,

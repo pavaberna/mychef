@@ -64,7 +64,6 @@ function SortableRow({
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      // Szerkesztés közben a sor nem húzható, de a benne lévő mezők nem letiltottak.
       {...(disabled ? {} : attributes)}
       {...listeners}
       className={`group flex cursor-grab touch-manipulation items-center gap-2 rounded-md px-1 py-2.5 hover:bg-stone-50 active:cursor-grabbing ${
@@ -89,8 +88,13 @@ export function ShoppingList({ list, onChanged, onError }: Props) {
   const [newQuantity, setNewQuantity] = useState("");
   const [newUnit, setNewUnit] = useState("");
   const [draft, setDraft] = useState<ShoppingItem[] | null>(null);
-  const [editing, setEditing] = useState<Editing | null>(null);
+  const [startedEdit, setEditing] = useState<Editing | null>(null);
   const [busy, setBusy] = useState(false);
+  const editing =
+    startedEdit &&
+    list.items.some((item) => itemKey(item) === itemKey(startedEdit.item))
+      ? startedEdit
+      : null;
   const unitList = useUnits();
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
@@ -99,8 +103,6 @@ export function ShoppingList({ list, onChanged, onError }: Props) {
     }),
   );
 
-  // Lefuttatja a módosítást, majd frissíti a listát. Egyszerre csak egy futhat.
-  // Igazat ad vissza, ha sikerült.
   async function run(change: () => Promise<void>) {
     if (busy) return false;
     setBusy(true);
@@ -119,7 +121,7 @@ export function ShoppingList({ list, onChanged, onError }: Props) {
   function handleRemove(item: ShoppingItem) {
     return run(() =>
       item.type === "ingredient"
-        ? removeShoppingItem(item.id)
+        ? removeShoppingItem(item)
         : deleteCustomItem(item.id),
     );
   }
@@ -170,6 +172,7 @@ export function ShoppingList({ list, onChanged, onError }: Props) {
       (item) => itemKey(item) === active.id,
     );
     const newIndex = list.items.findIndex((item) => itemKey(item) === over.id);
+    if (oldIndex === -1 || newIndex === -1) return;
     const reordered = arrayMove(list.items, oldIndex, newIndex);
 
     setDraft(reordered);
@@ -241,7 +244,6 @@ export function ShoppingList({ list, onChanged, onError }: Props) {
                         }
                         onKeyDown={(e) => {
                           if (e.key !== "Escape") return;
-                          // Csak a szerkesztést zárja be, a listát ne.
                           e.preventDefault();
                           setEditing(null);
                         }}

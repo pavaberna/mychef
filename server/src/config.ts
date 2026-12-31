@@ -1,5 +1,3 @@
-// A kötelező beállítások az .env fájlból. Ha valamelyik hiányzik, a szerver
-// inkább el sem indul, mint hogy rosszul védve fusson.
 export function readConfig() {
   const googleClientId = process.env.GOOGLE_CLIENT_ID?.trim() ?? "";
   if (!googleClientId.endsWith(".apps.googleusercontent.com")) {

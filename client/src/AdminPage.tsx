@@ -55,8 +55,6 @@ export function AdminPage({ onError, onRequestsChanged }: Props) {
     };
   }, [attempt]);
 
-  // Minden művelet ezen megy át: végrehajtja, majd frissíti a listát.
-  // Igazat ad vissza, ha sikerült.
   async function run(action: () => Promise<unknown>) {
     if (busyRef.current) return false;
     busyRef.current = true;
@@ -68,7 +66,6 @@ export function AdminPage({ onError, onRequestsChanged }: Props) {
     } catch (err) {
       onError(err);
     }
-    // Hiba után is frissít: lehet, hogy közben más már módosította.
     await fetchAdminOverview().then(setData, onError);
     onRequestsChanged();
     busyRef.current = false;
@@ -443,7 +440,6 @@ function NewUserForm({
   const [email, setEmail] = useState("");
   const [household, setHousehold] = useState(NEW_HOUSEHOLD);
   const domain = email.trim().toLowerCase().split("@")[1] ?? "";
-  // Ha a kiválasztott háztartást közben törölték, vissza az alaphelyzetre.
   const choice =
     "id" in household && !households.some(({ id }) => id === household.id)
       ? NEW_HOUSEHOLD
@@ -501,7 +497,6 @@ function NewUserForm({
   );
 }
 
-// Űrlap felugró ablakban. Hiba esetén nyitva marad, az üzenettel együtt.
 function FormDialog({
   title,
   confirmLabel,

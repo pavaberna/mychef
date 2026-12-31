@@ -7,7 +7,6 @@ import { fetchPreview } from "../src/linkPreview";
 import { fetchPage, isPublicAddress, network } from "../src/safeFetch";
 import { recipeForm, startTestApp, type TestApp } from "./helpers";
 
-// Egy helyi szerver játssza a külső weboldalt.
 let site: http.Server;
 let port: number;
 let hits: http.IncomingMessage[] = [];
@@ -40,7 +39,6 @@ const page = (html: string | Buffer, headers: Record<string, string> = {}) => {
   };
 };
 
-// Úgy tesz, mintha a helyi szerver a nyilvános interneten lenne.
 function allowLocal(t: TestContext) {
   t.mock.method(network, "isAllowedPort", () => true);
   t.mock.method(
@@ -84,7 +82,6 @@ test("csak a nyilvános címek számítanak elérhetőnek", () => {
 });
 
 test("belső cím semmilyen alakban nem érhető el", async (t) => {
-  // A portot engedjük, hogy biztosan a cím miatt utasítsa el.
   t.mock.method(network, "isAllowedPort", () => true);
   for (const host of [
     "127.0.0.1",
@@ -113,7 +110,6 @@ test("belső címre mutató név és szokatlan port is tiltott", async (t) => {
     { address: "192.168.1.1", family: 4 },
   ]);
   assert.equal(await fetchPage("http://router.pelda.hu/"), null);
-  // Elég, ha a több cím közül az egyik belső.
   lookup.mock.mockImplementation(async () => [
     { address: "93.184.216.34", family: 4 },
     { address: "10.0.0.5", family: 4 },
@@ -131,7 +127,6 @@ test("belső címre mutató név és szokatlan port is tiltott", async (t) => {
 
 test("pontosan az ellenőrzött címre csatlakozik", async (t) => {
   allowLocal(t);
-  // Másodszorra már belső címet adna: ha újra lekérdezné, az kiderülne.
   let calls = 0;
   t.mock.method(network, "lookup", async () => [
     { address: calls++ === 0 ? "127.0.0.1" : "192.168.1.1", family: 4 },
@@ -163,7 +158,6 @@ test("az átirányítás célját is ellenőrzi", async (t) => {
     assert.equal(hits.length, 1, target);
   }
 
-  // Végtelen körbe-átirányítás
   hits = [];
   redirect("/");
   assert.equal(await fetchPage(`http://127.0.0.1:${port}/`), null);
@@ -190,7 +184,6 @@ test("óriási, tömörített és lassú válasz sem akasztja meg", async (t) =>
   allowLocal(t);
   const url = `http://127.0.0.1:${port}/`;
 
-  // Soha véget nem érő oldal
   respond = (_req, res) => {
     res.writeHead(200, { "Content-Type": "text/html" });
     const write = () => {
@@ -204,7 +197,6 @@ test("óriási, tömörített és lassú válasz sem akasztja meg", async (t) =>
   const length = endless?.html.length ?? 0;
   assert.ok(length > 1_000_000 && length <= 1024 * 1024, String(length));
 
-  // 100 MB, néhány kilobájtba csomagolva
   const bomb = zlib.brotliCompressSync(Buffer.alloc(100 * 1024 * 1024), {
     params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 1 },
   });
@@ -218,7 +210,6 @@ test("óriási, tömörített és lassú válasz sem akasztja meg", async (t) =>
   page("nem tömörített", { "Content-Encoding": "gzip" });
   assert.equal(await fetchPage(url), null);
 
-  // Szándékosan elrontott oldal
   page("<meta ".repeat(170_000) + "<title".repeat(1000));
   const started = Date.now();
   assert.equal((await fetchPreview(url)).title, null);
