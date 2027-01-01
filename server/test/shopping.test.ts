@@ -188,9 +188,9 @@ test("a sorrend megmarad, a közben törölt tétel nem okoz hibát", async () =
 test("menütervező: nap beállítása és törlése", async () => {
   const id = await planned("A", []);
   const url = `/api/meal-plan/${id}`;
-  await app.request("PUT", url, { planDate: "2026-12-31" });
+  await app.request("PUT", url, { planDate: "2099-12-31" });
   assert.deepEqual((await app.request("GET", "/api/meal-plan")).body, [
-    { recipe_id: id, plan_date: "2026-12-31" },
+    { recipe_id: id, plan_date: "2099-12-31" },
   ]);
   await app.request("PUT", url, { planDate: null });
   assert.deepEqual((await app.request("GET", "/api/meal-plan")).body, [
